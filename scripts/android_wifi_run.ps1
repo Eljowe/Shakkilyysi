@@ -65,6 +65,7 @@ try {
     Pop-Location
 }
 
-Write-Host "Launching Chess Analyzer on your Android phone..." -ForegroundColor Green
-& $adb shell am start -n "app.chessanalyzer.mobile/.MainActivity"
+$serial = (& $adb devices | Select-String "\tdevice$" | Select-Object -First 1).ToString().Split("`t")[0].Trim()
+Write-Host "Launching Chess Analyzer on $serial..." -ForegroundColor Green
+& $adb -s $serial shell am start -n "app.chessanalyzer.mobile/.MainActivity"
 Write-Host "Open chrome://inspect/#devices in Chrome/Edge on PC for live Console & Network DevTools." -ForegroundColor Cyan

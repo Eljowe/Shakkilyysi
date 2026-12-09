@@ -158,7 +158,7 @@ export default function ChessgroundBoard({
   }, [fen, orientation, lastMove, arrows, interactive]);
 
   return (
-    <div className="relative aspect-square w-full overflow-hidden rounded-xl shadow-2xl ring-1 ring-[#3a3731]">
+    <div className="relative aspect-square w-full touch-none select-none overflow-hidden rounded-xl shadow-2xl ring-1 ring-[#3a3731]">
       <div ref={containerRef} className="h-full w-full" />
     </div>
   );

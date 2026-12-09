@@ -52,7 +52,7 @@ export default function MobileNavBar({ username }: MobileNavBarProps) {
             key={label}
             to={to}
             state={{ username }}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
+            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
               active ? "text-[#9cc668]" : "text-[#9c9689] hover:text-[#f3f1ec]"
             }`}
           >
