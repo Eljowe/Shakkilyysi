@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Microscope, Search, Settings } from "lucide-react";
 import { api } from "../api/client";
-import { getApiBase, getCustomApiBase, setApiBase } from "../api/serverConfig";
+import { getApiBase, getCustomApiBase, isStandaloneMode, setApiBase } from "../api/serverConfig";
 
 const RECENT_KEY = "chess_analyzer_recent_users";
 const EXAMPLES = ["hikaru", "gothamchess", "magnuscarlsen"];
@@ -186,7 +186,7 @@ export default function HomePage() {
             htmlFor="backend-url"
             className="mb-1.5 block text-xs font-medium text-[#d8d4cb]"
           >
-            Backend API URL (optional, for mobile or remote server)
+            Optional remote server URL (leave empty for 100% standalone on-device mode)
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -197,7 +197,7 @@ export default function HomePage() {
                 setServerUrl(e.target.value);
                 setServerSaved(false);
               }}
-              placeholder={getApiBase()}
+              placeholder="Leave empty for standalone on-device mode"
               className="flex-1 rounded-lg border border-[#3a3731] bg-[#161512] px-3 py-2 font-mono text-xs text-[#f3f1ec] placeholder-[#6b675f]"
             />
             <button
@@ -212,7 +212,10 @@ export default function HomePage() {
             </button>
           </div>
           <p className="mt-1.5 text-[11px] text-[#8f8a80]">
-            Active endpoint: <code className="font-mono text-[#c7c2b8]">{getApiBase()}</code>
+            Active mode:{" "}
+            <code className="font-mono text-[#c7c2b8]">
+              {isStandaloneMode() ? "Standalone (on-device IndexedDB)" : getApiBase()}
+            </code>
             {serverSaved ? " (saved)" : ""}
           </p>
         </div>

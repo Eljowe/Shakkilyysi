@@ -184,6 +184,98 @@
         "cwd": "${workspaceFolder}/frontend"
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Mobile: Start & Run Native Android App (Wi-Fi QR)",
+      "dependsOn": [
+        "Backend: Start LAN Dev Server (0.0.0.0:8000)",
+        "Frontend: Start LAN Dev Server (0.0.0.0:5173)",
+        "Mobile: QR Pair & Run Native Android App (Wi-Fi Live Reload)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "Mobile: QR Pair & Run Native Android App (Wi-Fi Live Reload)",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\android_wifi_run.ps1"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Mobile: Start Wi-Fi Dev (LAN Backend + Frontend + IP Info)",
+      "dependsOn": [
+        "Mobile: Show Wi-Fi Debug Info",
+        "Backend: Start LAN Dev Server (0.0.0.0:8000)",
+        "Frontend: Start LAN Dev Server (0.0.0.0:5173)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "Mobile: Show Wi-Fi Debug Info",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\android_wifi_dev.ps1"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "wifi-dev"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: Start LAN Dev Server (0.0.0.0:8000)",
+      "type": "shell",
+      "command": "${workspaceFolder}\\backend\\.venv\\Scripts\\uvicorn.exe",
+      "args": [
+        "app.main:app",
+        "--reload",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "wifi-dev"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Frontend: Start LAN Dev Server (0.0.0.0:5173)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev", "--", "--host"],
+      "options": {
+        "cwd": "${workspaceFolder}/frontend"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "wifi-dev"
+      },
+      "problemMatcher": []
     }
   ]
 }

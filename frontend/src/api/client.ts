@@ -1,4 +1,10 @@
-import { getApiBase } from "./serverConfig";
+import { getApiBase, isStandaloneMode } from "./serverConfig";
+import { localAnalytics } from "../local/analyticsEngine";
+import {
+  localImportPgn,
+  localSyncLichess,
+  localSyncManager,
+} from "../local/syncService";
 import type {
   AdvancedAnalyticsOut,
   BatchAnalysisStatusOut,
@@ -44,18 +50,25 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface StreamHandle {
+  close: () => void;
+}
+
 export const api = {
   getPlayer(username: string): Promise<PlayerOut> {
+    if (isStandaloneMode()) return localAnalytics.getPlayer(username);
     return fetchJson(`/players/${encodeURIComponent(username)}`);
   },
 
   startSync(username: string): Promise<SyncStatusOut> {
+    if (isStandaloneMode()) return localSyncManager.startSync(username);
     return fetchJson(`/players/${encodeURIComponent(username)}/sync`, {
       method: "POST",
     });
   },
 
   getSyncStatus(username: string): Promise<SyncStatusOut> {
+    if (isStandaloneMode()) return Promise.resolve(localSyncManager.getStatus(username));
     return fetchJson(`/players/${encodeURIComponent(username)}/sync/status`);
   },
 
@@ -63,7 +76,11 @@ export const api = {
     username: string,
     onUpdate: (status: SyncStatusOut) => void,
     onError?: () => void
-  ): EventSource {
+  ): StreamHandle {
+    if (isStandaloneMode()) {
+      const unsub = localSyncManager.subscribe(username, onUpdate);
+      return { close: unsub };
+    }
     const es = new EventSource(
       `${getApiBase()}/players/${encodeURIComponent(username)}/sync/stream`
     );
@@ -86,6 +103,7 @@ export const api = {
   },
 
   getOverview(username: string, filters: GameFilters = {}): Promise<OverviewAnalyticsOut> {
+    if (isStandaloneMode()) return localAnalytics.getOverview(username, filters);
     return fetchJson(
       `/analytics/${encodeURIComponent(username)}/overview${toQuery({ ...filters })}`
     );
@@ -96,6 +114,7 @@ export const api = {
     filters: GameFilters = {},
     limit = 100
   ): Promise<OpeningStatOut[]> {
+    if (isStandaloneMode()) return localAnalytics.getOpenings(username, filters, limit);
     return fetchJson(
       `/analytics/${encodeURIComponent(username)}/openings${toQuery({
         ...filters,
@@ -111,6 +130,9 @@ export const api = {
     pageSize = 25,
     sortBy: GameSortBy = "newest"
   ): Promise<PaginatedGamesOut> {
+    if (isStandaloneMode()) {
+      return localAnalytics.getGames(username, filters, page, pageSize, sortBy);
+    }
     return fetchJson(
       `/players/${encodeURIComponent(username)}/games${toQuery({
         ...filters,
@@ -122,6 +144,7 @@ export const api = {
   },
 
   getGameDetail(gameId: number): Promise<GameDetailOut> {
+    if (isStandaloneMode()) return localAnalytics.getGameDetail(gameId);
     return fetchJson(`/games/${gameId}`);
   },
 
@@ -130,6 +153,7 @@ export const api = {
     fenKey?: string,
     filters: GameFilters = {}
   ): Promise<OpeningTreeOut> {
+    if (isStandaloneMode()) return localAnalytics.getOpeningTree(username, fenKey, filters);
     return fetchJson(
       `/analytics/${encodeURIComponent(username)}/opening-tree${toQuery({
         ...filters,
@@ -142,6 +166,7 @@ export const api = {
     username: string,
     filters: GameFilters = {}
   ): Promise<TimeManagementOut> {
+    if (isStandaloneMode()) return localAnalytics.getTimeManagement(username, filters);
     return fetchJson(
       `/analytics/${encodeURIComponent(username)}/time-management${toQuery({
         ...filters,
@@ -153,13 +178,12 @@ export const api = {
     fen: string,
     source: "lichess" | "masters" = "lichess"
   ): Promise<OpeningTheoryOut> {
+    if (isStandaloneMode()) return localAnalytics.getOpeningTheory(fen, source);
     return fetchJson(`/analytics/theory${toQuery({ fen, source })}`);
   },
 
-  getStudyPlan(
-    username: string,
-    filters: GameFilters = {}
-  ): Promise<StudyPlanOut> {
+  getStudyPlan(username: string, filters: GameFilters = {}): Promise<StudyPlanOut> {
+    if (isStandaloneMode()) return localAnalytics.getStudyPlan(username, filters);
     return fetchJson(
       `/analytics/${encodeURIComponent(username)}/study-plan${toQuery({
         ...filters,
@@ -171,6 +195,7 @@ export const api = {
     username: string,
     filters: GameFilters = {}
   ): Promise<AdvancedAnalyticsOut> {
+    if (isStandaloneMode()) return localAnalytics.getAdvancedAnalytics(username, filters);
     return fetchJson(
       `/analytics/${encodeURIComponent(username)}/advanced${toQuery({
         ...filters,
@@ -183,6 +208,7 @@ export const api = {
     pgn: string,
     playerNameOverride?: string
   ): Promise<{ imported: number; skipped: number }> {
+    if (isStandaloneMode()) return localImportPgn(username, pgn, playerNameOverride);
     return fetchJson(`/players/${encodeURIComponent(username)}/import-pgn`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -195,6 +221,7 @@ export const api = {
     lichessUsername: string,
     maxGames = 100
   ): Promise<{ imported: number; skipped: number }> {
+    if (isStandaloneMode()) return localSyncLichess(username, lichessUsername, maxGames);
     return fetchJson(`/players/${encodeURIComponent(username)}/sync-lichess`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -225,7 +252,7 @@ export const api = {
     username: string,
     onUpdate: (status: BatchAnalysisStatusOut) => void,
     onError?: () => void
-  ): EventSource {
+  ): StreamHandle {
     const es = new EventSource(
       `${getApiBase()}/analysis/${encodeURIComponent(username)}/stream`
     );
@@ -248,12 +275,14 @@ export const api = {
   },
 
   getPuzzles(username: string, dueOnly = false): Promise<PersonalPuzzleOut[]> {
+    if (isStandaloneMode()) return localAnalytics.getPuzzles(username, dueOnly);
     return fetchJson(
       `/puzzles/${encodeURIComponent(username)}${toQuery({ due_only: dueOnly })}`
     );
   },
 
   recordPuzzleAttempt(puzzleId: number, solved: boolean): Promise<PersonalPuzzleOut> {
+    if (isStandaloneMode()) return localAnalytics.recordPuzzleAttempt(puzzleId, solved);
     return fetchJson(`/puzzles/${puzzleId}/attempt`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -267,6 +296,7 @@ export const api = {
   ): Promise<
     Array<{ id: number; pgn: string; player_color: string; opponent_username: string }>
   > {
+    if (isStandaloneMode()) return localAnalytics.listUnanalyzedGames(username, limit);
     return fetchJson(
       `/analysis/${encodeURIComponent(username)}/unanalyzed${toQuery({ limit })}`
     );
@@ -285,6 +315,7 @@ export const api = {
       }>;
     }
   ): Promise<EngineAnalysisOut> {
+    if (isStandaloneMode()) return localAnalytics.saveClientAnalysis(gameId, payload);
     return fetchJson(`/analysis/${gameId}/save`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
