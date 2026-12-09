@@ -1,0 +1,209 @@
+import { Link } from "react-router-dom";
+import { ExternalLink, ChevronLeft, ChevronRight, Microscope, Search } from "lucide-react";
+import type { GameSortBy, PaginatedGamesOut } from "../api/types";
+
+interface GamesTableProps {
+  username: string;
+  data?: PaginatedGamesOut;
+  isLoading: boolean;
+  page: number;
+  sortBy: GameSortBy;
+  search: string;
+  onSearchChange: (search: string) => void;
+  onSortChange: (sortBy: GameSortBy) => void;
+  onPageChange: (page: number) => void;
+}
+
+export default function GamesTable({
+  username,
+  data,
+  isLoading,
+  page,
+  sortBy,
+  search,
+  onSearchChange,
+  onSortChange,
+  onPageChange,
+}: GamesTableProps) {
+  return (
+    <section className="rounded-xl border border-[#2e2c27] bg-[#1e1d1a] p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold tabular-nums text-[#f3f1ec]">
+          Games archive {data ? `(${data.total.toLocaleString()})` : ""}
+        </h2>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <label htmlFor="games-search-input" className="sr-only">
+              Search opponent or opening
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#78756e]"
+            />
+            <input
+              id="games-search-input"
+              type="search"
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Opponent or opening..."
+              className="w-44 rounded-lg border border-[#34312b] bg-[#161512] py-1.5 pr-2.5 pl-8 text-xs text-[#e5e2db] placeholder-[#6b675f] focus-visible:border-[#7fa650] sm:w-52"
+            />
+          </div>
+
+          <select
+            aria-label="Sort games"
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value as GameSortBy)}
+            className="rounded-lg border border-[#34312b] bg-[#161512] px-2.5 py-1.5 text-xs text-[#e5e2db]"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="lowest_opening_win_rate">Lowest opening win %</option>
+            <option value="highest_opening_win_rate">Highest opening win %</option>
+            <option value="accuracy_asc">Lowest accuracy</option>
+            <option value="opponent_rating_desc">Highest opponent rating</option>
+          </select>
+
+          {data && data.pages > 1 && (
+            <div className="flex items-center gap-2 text-xs tabular-nums text-[#c7c2b8]">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => onPageChange(page - 1)}
+                className="rounded-lg border border-[#34312b] p-1 hover:bg-[#262420] disabled:opacity-40"
+                aria-label="Previous page"
+              >
+                <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <span>
+                Page {data.page} / {data.pages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= data.pages}
+                onClick={() => onPageChange(page + 1)}
+                className="rounded-lg border border-[#34312b] p-1 hover:bg-[#262420] disabled:opacity-40"
+                aria-label="Next page"
+              >
+                <ChevronRight aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="py-10 text-center text-xs text-[#8f8a80]">Loading games...</div>
+      ) : !data || data.items.length === 0 ? (
+        <div className="py-10 text-center text-xs text-[#8f8a80]">
+          No games found for these filters.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-xs tabular-nums">
+            <thead className="border-b border-[#2b2925] text-[#9c9689]">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Date</th>
+                <th className="py-2 pr-3 font-medium">Mode</th>
+                <th className="py-2 pr-3 font-medium">Color</th>
+                <th className="py-2 pr-3 font-medium">Opponent</th>
+                <th className="py-2 pr-3 font-medium">Opening</th>
+                <th className="py-2 pr-3 font-medium">Result</th>
+                <th className="py-2 pr-3 text-right font-medium">Acc %</th>
+                <th className="py-2 text-right font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#282622]">
+              {data.items.map((g) => (
+                <tr key={g.id} className="hover:bg-[#24221e]">
+                  <td className="py-2.5 pr-3 whitespace-nowrap text-[#9c9689]">
+                    {new Date(g.end_time).toLocaleDateString()}
+                  </td>
+                  <td className="py-2.5 pr-3 capitalize text-[#d8d4cb]">{g.time_class}</td>
+                  <td className="py-2.5 pr-3">
+                    <span
+                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        g.player_color === "white"
+                          ? "bg-[#f0ede6] text-[#161512]"
+                          : "bg-[#2b2925] text-[#f0ede6] ring-1 ring-[#4b473e]"
+                      }`}
+                    >
+                      {g.player_color}
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <span className="font-medium text-[#f3f1ec]">{g.opponent_username}</span>{" "}
+                    <span className="text-[#8f8a80]">({g.opponent_rating})</span>
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <div className="flex items-center gap-1.5">
+                      {g.eco && (
+                        <span className="font-mono text-[11px] text-[#b4db84]">{g.eco}</span>
+                      )}
+                      <span className="max-w-[200px] truncate text-[#c7c2b8]">
+                        {g.opening_name ?? "—"}
+                      </span>
+                      {g.opening_win_rate !== null && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            g.opening_win_rate < 45
+                              ? "bg-[#c33c3c]/15 text-[#f0a3a3]"
+                              : g.opening_win_rate >= 55
+                                ? "bg-[#7fa650]/15 text-[#b4db84]"
+                                : "bg-[#2b2925] text-[#9c9689]"
+                          }`}
+                          title="Your overall win % in this opening"
+                        >
+                          {g.opening_win_rate.toFixed(1)}%
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-2.5 pr-3 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                        g.result === "win"
+                          ? "bg-[#7fa650]/15 text-[#b4db84]"
+                          : g.result === "loss"
+                            ? "bg-[#c33c3c]/15 text-[#f0a3a3]"
+                            : "bg-[#2b2925] text-[#c7c2b8]"
+                      }`}
+                    >
+                      {g.result}
+                      <span className="font-normal opacity-80">· {g.termination}</span>
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-3 text-right text-[#c7c2b8]">
+                    {g.chesscom_accuracy !== null ? `${g.chesscom_accuracy.toFixed(1)}%` : "—"}
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <div className="inline-flex items-center gap-2">
+                      <Link
+                        to={`/player/${encodeURIComponent(username)}/game/${g.id}`}
+                        className="inline-flex items-center gap-1 rounded-md bg-[#7fa650]/15 px-2 py-1 text-[11px] font-medium text-[#b4db84] transition-colors hover:bg-[#7fa650]/25"
+                        title="Open in Analysis Board"
+                      >
+                        <Microscope aria-hidden="true" className="h-3 w-3" />
+                        Analyze
+                      </Link>
+                      <a
+                        href={g.chesscom_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center text-[#8f8a80] hover:text-[#b4db84]"
+                        aria-label={`Open game against ${g.opponent_username} on Chess.com`}
+                      >
+                        <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
