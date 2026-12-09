@@ -43,7 +43,7 @@ export default function StudyPlanPage() {
         }
       />
 
-      <FilterBar filters={filters} onChange={setFilters} />
+      <FilterBar filters={filters} onChange={setFilters} hideResult />
 
       {planQuery.isError ? (
         <div
@@ -158,26 +158,32 @@ export default function StudyPlanPage() {
                       <p className="mt-1.5 text-xs leading-relaxed text-[#a39e93]">
                         {item.detail}
                       </p>
-                      {item.eco && (
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          <Link
-                            to={`/player/${encodeURIComponent(cleanUser)}/explorer?${
-                              item.color ? `color=${item.color}&` : ""
-                            }eco=${encodeURIComponent(item.eco)}`}
-                            className="rounded-md border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1 text-[11px] font-medium text-[#e5e2db] hover:border-[#7fa650]"
-                          >
-                            Explore {item.eco}
-                          </Link>
-                          <Link
-                            to={`/player/${encodeURIComponent(cleanUser)}?${
-                              item.color ? `color=${item.color}&` : ""
-                            }eco=${encodeURIComponent(item.eco)}&result=loss`}
-                            className="rounded-md border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1 text-[11px] font-medium text-[#f0a3a3] hover:border-[#c33c3c]/60"
-                          >
-                            Review losses
-                          </Link>
-                        </div>
-                      )}
+                      {item.eco && (() => {
+                        const baseParams = new URLSearchParams();
+                        if (item.color) baseParams.set("color", item.color);
+                        baseParams.set("eco", item.eco);
+                        if (filters.time_class) baseParams.set("time_class", filters.time_class);
+                        if (filters.date_from) baseParams.set("date_from", filters.date_from);
+                        const exploreQs = baseParams.toString();
+                        const lossParams = new URLSearchParams(baseParams);
+                        lossParams.set("result", "loss");
+                        return (
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            <Link
+                              to={`/player/${encodeURIComponent(cleanUser)}/explorer?${exploreQs}`}
+                              className="rounded-md border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1 text-[11px] font-medium text-[#e5e2db] hover:border-[#7fa650]"
+                            >
+                              Explore {item.eco}
+                            </Link>
+                            <Link
+                              to={`/player/${encodeURIComponent(cleanUser)}?${lossParams.toString()}`}
+                              className="rounded-md border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1 text-[11px] font-medium text-[#f0a3a3] hover:border-[#c33c3c]/60"
+                            >
+                              Review losses
+                            </Link>
+                          </div>
+                        );
+                      })()}
                     </li>
                   ))}
                 </ul>

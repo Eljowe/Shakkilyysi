@@ -296,7 +296,15 @@ export const localAnalytics = {
     };
 
     let streak = 0;
+    let prevEndMs: number | null = null;
+    const SESSION_GAP_MS = 2 * 60 * 60 * 1000; // 2-hour session window for tilt
     for (const g of games) {
+      const endMs = Date.parse(g.end_time);
+      if (prevEndMs !== null && Number.isFinite(endMs) && endMs - prevEndMs > SESSION_GAP_MS) {
+        streak = 0;
+      }
+      prevEndMs = Number.isFinite(endMs) ? endMs : prevEndMs;
+
       if (g.result === "win") {
         wins += 1;
         colors[g.player_color].w += 1;
@@ -704,10 +712,12 @@ export const localAnalytics = {
   async getStudyPlan(username: string, filters: GameFilters = {}): Promise<StudyPlanOut> {
     const key = username.trim().toLowerCase();
     const encoded = encodeURIComponent(key);
+    // Never filter Study Plan by a single result (W/D/L) — all outcomes are required to compute winrates
+    const cleanFilters: GameFilters = { ...filters, result: undefined };
     const [overview, openings, timeMgmt, puzzles] = await Promise.all([
-      this.getOverview(key, filters),
-      this.getOpenings(key, filters, 200),
-      this.getTimeManagement(key, filters),
+      this.getOverview(key, cleanFilters),
+      this.getOpenings(key, cleanFilters, 500),
+      this.getTimeManagement(key, cleanFilters),
       localDb.getPuzzlesByUser(key),
     ]);
 
@@ -715,51 +725,121 @@ export const localAnalytics = {
     const weaknesses: InsightItemOut[] = [];
     const recommendations: StudyRecommendationOut[] = [];
 
-    const minSample = overview.total_games >= 30 ? 5 : 2;
-    const meaningful = openings.filter((o) => o.games >= minSample);
-    if (meaningful.length > 0) {
-      const best = [...meaningful].sort((a, b) => b.win_rate - a.win_rate || b.games - a.games);
-      const worst = [...meaningful].sort((a, b) => a.win_rate - b.win_rate || b.games - a.games);
+    const extraQsParts: string[] = [];
+    if (cleanFilters.time_class) {
+      extraQsParts.push(`time_class=${encodeURIComponent(cleanFilters.time_class)}`);
+    }
+    if (cleanFilters.date_from) {
+      extraQsParts.push(`date_from=${encodeURIComponent(cleanFilters.date_from)}`);
+    }
+    const extraQs = extraQsParts.length ? `&${extraQsParts.join("&")}` : "";
+
+    // Aggregate openings by (player_color, eco) so Study Plan numbers match Explorer & Dashboard ECO filters 1:1
+    const ecoMap = new Map<
+      string,
+      {
+        player_color: "white" | "black";
+        eco: string;
+        topName: string;
+        topNameGames: number;
+        games: number;
+        wins: number;
+        draws: number;
+        losses: number;
+        oppSum: number;
+      }
+    >();
+    for (const op of openings) {
+      if (!op.eco) continue;
+      const k = `${op.player_color}:${op.eco.toUpperCase()}`;
+      const cur = ecoMap.get(k) ?? {
+        player_color: op.player_color,
+        eco: op.eco.toUpperCase(),
+        topName: op.opening_name || op.eco,
+        topNameGames: 0,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        oppSum: 0,
+      };
+      cur.games += op.games;
+      cur.wins += op.wins;
+      cur.draws += op.draws;
+      cur.losses += op.losses;
+      cur.oppSum += op.avg_opponent_rating * op.games;
+      if (op.games > cur.topNameGames && op.opening_name) {
+        cur.topName = op.opening_name.split(":")[0].trim() || op.opening_name;
+        cur.topNameGames = op.games;
+      }
+      ecoMap.set(k, cur);
+    }
+
+    const minSample =
+      overview.total_games >= 100
+        ? Math.min(15, Math.max(6, Math.round(overview.total_games * 0.02)))
+        : overview.total_games >= 30
+          ? 5
+          : 2;
+
+    const ecoStats = [...ecoMap.values()]
+      .filter((e) => e.games >= minSample)
+      .map((e) => ({
+        ...e,
+        win_rate: rate(e.wins, e.games),
+        avg_opp: e.games > 0 ? e.oppSum / e.games : 0,
+      }));
+
+    if (ecoStats.length > 0) {
+      // Rank by impact = deviation from 50% weighted by sqrt(games) so high-volume openings beat 5-game flukes
+      const best = [...ecoStats]
+        .filter((e) => e.win_rate >= 55)
+        .sort(
+          (a, b) =>
+            (b.win_rate - 50) * Math.sqrt(b.games) -
+            (a.win_rate - 50) * Math.sqrt(a.games)
+        );
+      const worst = [...ecoStats]
+        .filter((e) => e.win_rate <= 45)
+        .sort(
+          (a, b) =>
+            (50 - b.win_rate) * Math.sqrt(b.games) -
+            (50 - a.win_rate) * Math.sqrt(a.games)
+        );
 
       for (const op of best.slice(0, 2)) {
-        if (op.win_rate >= 55) {
-          const name = op.opening_name || op.eco || "Unnamed opening";
-          strengths.push({
-            category: "Opening",
-            title: `Strong ${op.player_color} weapon: ${name}`,
-            detail: `You score ${op.wins}W-${op.draws}D-${op.losses}L across ${op.games} games (avg opp ${Math.round(op.avg_opponent_rating)}).`,
-            metric: `${op.win_rate.toFixed(1)}% win`,
-            eco: op.eco,
-            color: op.player_color,
-          });
-        }
+        strengths.push({
+          category: "Opening",
+          title: `Strong ${op.player_color} weapon: ${op.topName} (${op.eco})`,
+          detail: `You score ${op.wins}W-${op.draws}D-${op.losses}L across ${op.games} games (avg opp ${Math.round(op.avg_opp)}).`,
+          metric: `${op.win_rate.toFixed(1)}% win`,
+          eco: op.eco,
+          color: op.player_color,
+        });
       }
       for (const op of worst.slice(0, 2)) {
-        if (op.win_rate <= 45) {
-          const name = op.opening_name || op.eco || "Unnamed opening";
-          weaknesses.push({
-            category: "Opening",
-            title: `Opening leak as ${op.player_color}: ${name}`,
-            detail: `Only ${op.wins} wins in ${op.games} games (${op.losses} losses, avg opp ${Math.round(op.avg_opponent_rating)}).`,
-            metric: `${op.win_rate.toFixed(1)}% win`,
-            eco: op.eco,
-            color: op.player_color,
-          });
-          const ecoQs = op.eco ? `&eco=${encodeURIComponent(op.eco)}` : "";
-          recommendations.push({
-            priority: "high",
-            title: `Patch your ${op.player_color} repertoire in ${name}`,
-            rationale: `This is one of your lowest-scoring lines (${op.win_rate.toFixed(1)}% win across ${op.games} games). Trace your moves in the Opening Explorer or review your losses.`,
-            action_label: `Explore ${op.eco || name}`,
-            action_route: `/player/${encoded}/explorer?color=${op.player_color}${ecoQs}`,
-          });
-        }
+        weaknesses.push({
+          category: "Opening",
+          title: `Opening leak as ${op.player_color}: ${op.topName} (${op.eco})`,
+          detail: `Only ${op.wins} wins in ${op.games} games (${op.losses} losses, avg opp ${Math.round(op.avg_opp)}).`,
+          metric: `${op.win_rate.toFixed(1)}% win`,
+          eco: op.eco,
+          color: op.player_color,
+        });
+        recommendations.push({
+          priority: "high",
+          title: `Patch your ${op.player_color} repertoire in ${op.topName} (${op.eco})`,
+          rationale: `One of your highest-impact leaks (${op.win_rate.toFixed(1)}% win across ${op.games} games). Trace where you leave theory in the Opening Explorer or review your losses.`,
+          action_label: `Explore ${op.eco}`,
+          action_route: `/player/${encoded}/explorer?color=${op.player_color}&eco=${encodeURIComponent(op.eco)}${extraQs}`,
+        });
       }
     }
 
+    // Color balance (only when not already filtered to a single color)
     const w = overview.color_split.white;
     const b = overview.color_split.black;
-    if (w && b && w.games >= 5 && b.games >= 5) {
+    if (!cleanFilters.color && w && b && w.games >= 5 && b.games >= 5) {
       const gap = w.win_rate - b.win_rate;
       if (gap >= 8) {
         weaknesses.push({
@@ -775,11 +855,21 @@ export const localAnalytics = {
           title: "Solidify your main Black responses to 1.e4 and 1.d4",
           rationale: `Closing the ${gap.toFixed(1)}-point gap between White and Black is a high-leverage rating gain.`,
           action_label: "Explore Black repertoire",
-          action_route: `/player/${encoded}/explorer?color=black`,
+          action_route: `/player/${encoded}/explorer?color=black${extraQs}`,
+        });
+      } else if (gap <= -8) {
+        strengths.push({
+          category: "Color balance",
+          title: "Unusually strong with the Black pieces",
+          detail: `You outperform with Black (${b.win_rate.toFixed(1)}%) compared to White (${w.win_rate.toFixed(1)}%).`,
+          metric: `${b.win_rate.toFixed(1)}% Black`,
+          eco: null,
+          color: "black",
         });
       }
     }
 
+    // Session-based tilt resilience
     const fresh = overview.tilt_stats["0"];
     const s2 = overview.tilt_stats["2"];
     const s3 = overview.tilt_stats["3+"];
@@ -790,8 +880,8 @@ export const localAnalytics = {
       if (fresh.win_rate - tiltWr >= 8) {
         weaknesses.push({
           category: "Mindset & tilt",
-          title: "Winrate drops sharply during losing streaks",
-          detail: `You win ${fresh.win_rate.toFixed(1)}% when fresh, but drop to ${tiltWr.toFixed(1)}% after 2+ consecutive losses (${tiltG} games).`,
+          title: "Winrate drops during same-session losing streaks",
+          detail: `You win ${fresh.win_rate.toFixed(1)}% when fresh, but drop to ${tiltWr.toFixed(1)}% after 2+ consecutive losses in a session (${tiltG} games).`,
           metric: `${tiltWr.toFixed(1)}% on tilt`,
           eco: null,
           color: null,
@@ -803,9 +893,70 @@ export const localAnalytics = {
           action_label: "Practice puzzles instead",
           action_route: `/player/${encoded}/puzzles`,
         });
+      } else if (tiltWr >= fresh.win_rate - 3) {
+        strengths.push({
+          category: "Mindset & tilt",
+          title: "Composure after losses",
+          detail: `Your winrate holds steady at ${tiltWr.toFixed(1)}% even after 2+ losses in a session (vs. ${fresh.win_rate.toFixed(1)}% fresh).`,
+          metric: `${tiltWr.toFixed(1)}% streak`,
+          eco: null,
+          color: null,
+        });
       }
     }
 
+    // Timeout share of losses
+    if (overview.losses >= 5) {
+      const timeoutLosses = overview.termination_breakdown.lost_by.timeout ?? 0;
+      const timeoutShare = rate(timeoutLosses, overview.losses);
+      if (timeoutShare >= 25) {
+        weaknesses.push({
+          category: "Time management",
+          title: "Frequent losses on time",
+          detail: `${timeoutLosses} of your ${overview.losses} losses ended by timeout.`,
+          metric: `${timeoutShare.toFixed(1)}% of losses`,
+          eco: null,
+          color: null,
+        });
+        recommendations.push({
+          priority: "medium",
+          title: "Speed up opening & early middlegame decisions",
+          rationale: `${timeoutShare.toFixed(1)}% of your losses are timeouts. Try playing with increment (e.g. 5+3 or 10+5) and checking your clock at move 15.`,
+          action_label: "Review lost games",
+          action_route: `/player/${encoded}?result=loss${extraQs}`,
+        });
+      }
+    }
+
+    // Time-trouble (<30s) vs comfortable clock
+    if (
+      timeMgmt.time_trouble_win_rate !== null &&
+      timeMgmt.comfortable_clock_win_rate !== null &&
+      timeMgmt.time_trouble_games >= 4
+    ) {
+      const ttGap = timeMgmt.comfortable_clock_win_rate - timeMgmt.time_trouble_win_rate;
+      if (ttGap >= 12) {
+        weaknesses.push({
+          category: "Clock pressure",
+          title: "Accuracy collapses under 30 seconds",
+          detail: `Winrate falls from ${timeMgmt.comfortable_clock_win_rate.toFixed(1)}% with comfortable time to ${timeMgmt.time_trouble_win_rate.toFixed(1)}% in time trouble.`,
+          metric: `${timeMgmt.time_trouble_win_rate.toFixed(1)}% <30s`,
+          eco: null,
+          color: null,
+        });
+      } else if (timeMgmt.time_trouble_win_rate >= 52) {
+        strengths.push({
+          category: "Clock pressure",
+          title: "Strong practical play in time scrambles",
+          detail: `You still win ${timeMgmt.time_trouble_win_rate.toFixed(1)}% of games where your clock drops below 30 seconds.`,
+          metric: `${timeMgmt.time_trouble_win_rate.toFixed(1)}% <30s`,
+          eco: null,
+          color: null,
+        });
+      }
+    }
+
+    // Impulsive moves
     if (timeMgmt.total_timed_moves >= 40 && timeMgmt.impulsive_move_rate >= 30) {
       weaknesses.push({
         category: "Decision speed",
@@ -820,8 +971,34 @@ export const localAnalytics = {
         title: "Pause 5 seconds before captures and pawn breaks",
         rationale: "A quick blunder-check (checks, captures, threats) before moving cuts tactical oversights.",
         action_label: "Review lowest-accuracy games",
-        action_route: `/player/${encoded}?sort=accuracy_asc`,
+        action_route: `/player/${encoded}?sort=accuracy_asc${extraQs}`,
       });
+    }
+
+    // Engine conversion & phase accuracy
+    const acc = timeMgmt.phase_accuracy;
+    if (acc.analyzed_games > 0) {
+      if (acc.conversion_rate !== null && acc.winning_positions_reached >= 3) {
+        if (acc.conversion_rate >= 75) {
+          strengths.push({
+            category: "Technique",
+            title: "Reliable conversion of winning positions",
+            detail: `You convert ${acc.conversion_rate.toFixed(1)}% of games where you reach +3 or better.`,
+            metric: `${acc.conversion_rate.toFixed(1)}% conv.`,
+            eco: null,
+            color: null,
+          });
+        } else if (acc.conversion_rate <= 55) {
+          weaknesses.push({
+            category: "Technique",
+            title: "Letting winning positions slip",
+            detail: `You only convert ${acc.conversion_rate.toFixed(1)}% of games where you reach +3 or better.`,
+            metric: `${acc.conversion_rate.toFixed(1)}% conv.`,
+            eco: null,
+            color: null,
+          });
+        }
+      }
     }
 
     if (puzzles.length > 0) {
@@ -847,7 +1024,7 @@ export const localAnalytics = {
 
     return {
       username: key,
-      games_analyzed_count: timeMgmt.phase_accuracy.analyzed_games,
+      games_analyzed_count: acc.analyzed_games,
       total_games: overview.total_games,
       strengths,
       weaknesses,

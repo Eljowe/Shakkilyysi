@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from urllib.parse import quote
+from dataclasses import replace
+import math
+from urllib.parse import quote, urlencode
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,9 +31,11 @@ async def build_study_plan(
     filters: GameFilters | None = None,
 ) -> StudyPlanOut:
     """Synthesize synced games, opening stats, clocks, tilt, and Stockfish data."""
-    overview = await get_overview(session, player_id, filters)
-    openings = await get_openings(session, player_id, filters)
-    time_mgmt = await get_time_management(session, player_id, filters)
+    # Never filter Study Plan by a single result (W/D/L) — all outcomes are required to compute winrates
+    clean_filters = replace(filters, result=None) if filters is not None else None
+    overview = await get_overview(session, player_id, clean_filters)
+    openings = await get_openings(session, player_id, clean_filters)
+    time_mgmt = await get_time_management(session, player_id, clean_filters)
 
     puzzle_count = int(
         (
@@ -49,73 +53,146 @@ async def build_study_plan(
     recommendations: list[StudyRecommendationOut] = []
 
     encoded_user = quote(username)
-    min_opening_sample = 5 if overview.total_games >= 30 else 2
+    extra_params: dict[str, str] = {}
+    if clean_filters and clean_filters.time_class:
+        extra_params["time_class"] = clean_filters.time_class
+    if clean_filters and clean_filters.date_from is not None:
+        extra_params["date_from"] = clean_filters.date_from.isoformat()
+    extra_qs = f"&{urlencode(extra_params)}" if extra_params else ""
+    extra_qs_first = f"?{urlencode(extra_params)}" if extra_params else ""
 
-    # 1. Opening strengths & leaks (per color)
-    meaningful_openings = [o for o in openings if o.games >= min_opening_sample]
+    if overview.total_games >= 100:
+        min_opening_sample = min(15, max(6, round(overview.total_games * 0.02)))
+    elif overview.total_games >= 30:
+        min_opening_sample = 5
+    else:
+        min_opening_sample = 2
+
+    # 1. Opening strengths & leaks — aggregate by (player_color, eco) so numbers match Explorer/Dashboard ECO filters 1:1
+    eco_buckets: dict[tuple[str, str], dict[str, object]] = {}
+    for op in openings:
+        if not op.eco:
+            continue
+        eco_code = op.eco.upper()
+        key = (op.player_color, eco_code)
+        bucket = eco_buckets.get(key)
+        if bucket is None:
+            bucket = {
+                "player_color": op.player_color,
+                "eco": eco_code,
+                "top_name": op.opening_name or eco_code,
+                "top_name_games": 0,
+                "games": 0,
+                "wins": 0,
+                "draws": 0,
+                "losses": 0,
+                "opp_sum": 0.0,
+            }
+            eco_buckets[key] = bucket
+        bucket["games"] = int(bucket["games"]) + op.games
+        bucket["wins"] = int(bucket["wins"]) + op.wins
+        bucket["draws"] = int(bucket["draws"]) + op.draws
+        bucket["losses"] = int(bucket["losses"]) + op.losses
+        bucket["opp_sum"] = float(bucket["opp_sum"]) + op.avg_opponent_rating * op.games
+        if op.games > int(bucket["top_name_games"]) and op.opening_name:
+            base_name = op.opening_name.split(":")[0].strip() or op.opening_name
+            bucket["top_name"] = base_name
+            bucket["top_name_games"] = op.games
+
+    meaningful_openings = []
+    for b in eco_buckets.values():
+        g = int(b["games"])
+        if g < min_opening_sample:
+            continue
+        w = int(b["wins"])
+        wr = round(w / g * 100.0, 2)
+        meaningful_openings.append(
+            {
+                "player_color": str(b["player_color"]),
+                "eco": str(b["eco"]),
+                "name": str(b["top_name"]),
+                "games": g,
+                "wins": w,
+                "draws": int(b["draws"]),
+                "losses": int(b["losses"]),
+                "win_rate": wr,
+                "avg_opp": float(b["opp_sum"]) / g if g else 0.0,
+            }
+        )
+
     if meaningful_openings:
+        # Rank by impact = |win_rate - 50| * sqrt(games) so high-volume openings beat small-sample flukes
         best_openings = sorted(
-            meaningful_openings, key=lambda o: (-o.win_rate, -o.games)
+            [o for o in meaningful_openings if o["win_rate"] >= 55.0],
+            key=lambda o: -(o["win_rate"] - 50.0) * math.sqrt(o["games"]),
         )
         worst_openings = sorted(
-            meaningful_openings, key=lambda o: (o.win_rate, -o.games)
+            [o for o in meaningful_openings if o["win_rate"] <= 45.0],
+            key=lambda o: -(50.0 - o["win_rate"]) * math.sqrt(o["games"]),
         )
 
         for op in best_openings[:2]:
-            if op.win_rate >= 55.0:
-                name = op.opening_name or op.eco or "Unnamed opening"
-                strengths.append(
-                    InsightItemOut(
-                        category="Opening",
-                        title=f"Strong {op.player_color} weapon: {name}",
-                        detail=(
-                            f"You score {op.wins}W-{op.draws}D-{op.losses}L "
-                            f"across {op.games} games (avg opp {round(op.avg_opponent_rating)})."
-                        ),
-                        metric=f"{_pct(op.win_rate)} win",
-                        eco=op.eco,
-                        color=op.player_color,
-                    )
+            name = op["name"]
+            eco = op["eco"]
+            color = op["player_color"]
+            strengths.append(
+                InsightItemOut(
+                    category="Opening",
+                    title=f"Strong {color} weapon: {name} ({eco})",
+                    detail=(
+                        f"You score {op['wins']}W-{op['draws']}D-{op['losses']}L "
+                        f"across {op['games']} games (avg opp {round(op['avg_opp'])})."
+                    ),
+                    metric=f"{_pct(op['win_rate'])} win",
+                    eco=eco,
+                    color=color,
                 )
+            )
 
         for op in worst_openings[:2]:
-            if op.win_rate <= 45.0:
-                name = op.opening_name or op.eco or "Unnamed opening"
-                weaknesses.append(
-                    InsightItemOut(
-                        category="Opening",
-                        title=f"Opening leak as {op.player_color}: {name}",
-                        detail=(
-                            f"Only {op.wins} wins in {op.games} games "
-                            f"({op.losses} losses, avg opp {round(op.avg_opponent_rating)})."
-                        ),
-                        metric=f"{_pct(op.win_rate)} win",
-                        eco=op.eco,
-                        color=op.player_color,
-                    )
+            name = op["name"]
+            eco = op["eco"]
+            color = op["player_color"]
+            weaknesses.append(
+                InsightItemOut(
+                    category="Opening",
+                    title=f"Opening leak as {color}: {name} ({eco})",
+                    detail=(
+                        f"Only {op['wins']} wins in {op['games']} games "
+                        f"({op['losses']} losses, avg opp {round(op['avg_opp'])})."
+                    ),
+                    metric=f"{_pct(op['win_rate'])} win",
+                    eco=eco,
+                    color=color,
                 )
-                eco_qs = f"&eco={quote(op.eco)}" if op.eco else ""
-                recommendations.append(
-                    StudyRecommendationOut(
-                        priority="high",
-                        title=f"Patch your {op.player_color} repertoire in {name}",
-                        rationale=(
-                            f"This is one of your lowest-scoring lines ({_pct(op.win_rate)} win "
-                            f"across {op.games} games). Trace your moves in this opening in the "
-                            f"Opening Explorer or review your losses."
-                        ),
-                        action_label=f"Explore {op.eco or name}",
-                        action_route=(
-                            f"/player/{encoded_user}/explorer"
-                            f"?color={op.player_color}{eco_qs}"
-                        ),
-                    )
+            )
+            recommendations.append(
+                StudyRecommendationOut(
+                    priority="high",
+                    title=f"Patch your {color} repertoire in {name}",
+                    rationale=(
+                        f"This is one of your biggest opening leaks ({_pct(op['win_rate'])} win "
+                        f"across {op['games']} games). Trace your moves in this opening in the "
+                        f"Opening Explorer or review your losses."
+                    ),
+                    action_label=f"Explore {eco}",
+                    action_route=(
+                        f"/player/{encoded_user}/explorer"
+                        f"?color={color}&eco={quote(eco)}{extra_qs}"
+                    ),
                 )
+            )
 
-    # 2. Color balance (White vs Black)
+    # 2. Color balance (White vs Black) — skip when user already filtered to a single color
     white_stats = overview.color_split.get("white")
     black_stats = overview.color_split.get("black")
-    if white_stats and black_stats and white_stats.games >= 5 and black_stats.games >= 5:
+    if (
+        not (clean_filters and clean_filters.color)
+        and white_stats
+        and black_stats
+        and white_stats.games >= 5
+        and black_stats.games >= 5
+    ):
         gap = white_stats.win_rate - black_stats.win_rate
         if gap >= 8.0:
             weaknesses.append(
@@ -139,7 +216,7 @@ async def build_study_plan(
                         f"is one of the highest-leverage rating gains available."
                     ),
                     action_label="Explore Black repertoire",
-                    action_route=f"/player/{encoded_user}/explorer?color=black",
+                    action_route=f"/player/{encoded_user}/explorer?color=black{extra_qs}",
                 )
             )
         elif gap <= -8.0:
@@ -227,7 +304,7 @@ async def build_study_plan(
                         f"Consider playing with increment (e.g. 5+3 or 10+5) and setting a clock check at move 15."
                     ),
                     action_label="Review lost games",
-                    action_route=f"/player/{encoded_user}?result=loss",
+                    action_route=f"/player/{encoded_user}?result=loss{extra_qs}",
                 )
             )
 
@@ -283,7 +360,7 @@ async def build_study_plan(
                     "(checks, captures, threats) before moving will cut tactical oversights."
                 ),
                 action_label="Review lowest-accuracy games",
-                action_route=f"/player/{encoded_user}?sort=accuracy_asc",
+                action_route=f"/player/{encoded_user}?sort=accuracy_asc{extra_qs}",
             )
         )
 
@@ -356,7 +433,7 @@ async def build_study_plan(
                             f"Your {worst_phase.lower()} ACPL ({worst_val}) is your highest-error phase."
                         ),
                         action_label="Review analyzed games",
-                        action_route=f"/player/{encoded_user}",
+                        action_route=f"/player/{encoded_user}{extra_qs_first}",
                     )
                 )
     else:

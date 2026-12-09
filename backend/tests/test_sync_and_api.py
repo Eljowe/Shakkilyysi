@@ -647,22 +647,17 @@ async def test_overview(client, seeded):
 
     tilt = data["tilt_stats"]
     assert set(tilt) == {"0", "1", "2", "3+"}
+    # Seeded games are 24 hours apart (> 2h tilt session gap), so each starts fresh
     assert tilt["0"] == {
-        "games": 2,
+        "games": 6,
         "wins": 1,
-        "draws": 0,
-        "losses": 1,
-        "win_rate": 50.0,
+        "draws": 1,
+        "losses": 4,
+        "win_rate": 16.67,
     }
-    assert tilt["1"]["games"] == 1
-    assert tilt["1"]["losses"] == 1
-    assert tilt["2"]["games"] == 1
-    assert tilt["2"]["losses"] == 1
-    assert tilt["3+"]["games"] == 2
-    assert tilt["3+"]["wins"] == 0
-    assert tilt["3+"]["draws"] == 1
-    assert tilt["3+"]["losses"] == 1
-    assert tilt["3+"]["win_rate"] == 0.0
+    assert tilt["1"]["games"] == 0
+    assert tilt["2"]["games"] == 0
+    assert tilt["3+"]["games"] == 0
 
 
 async def test_overview_color_filter(client, seeded):

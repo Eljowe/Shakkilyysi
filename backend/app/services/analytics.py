@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_, select
@@ -27,6 +27,7 @@ from app.schemas import (
 STARTING_FEN_KEY = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"
 
 TILT_KEYS = ("0", "1", "2", "3+")
+TILT_SESSION_GAP = timedelta(hours=2)
 
 
 @dataclass(slots=True)
@@ -124,8 +125,17 @@ async def get_overview(
     }
 
     consecutive_losses = 0
+    prev_end_time: datetime | None = None
     for row in rows:
         end_time, time_class, player_color, game_result, termination, player_rating, _ = row
+        if (
+            prev_end_time is not None
+            and end_time is not None
+            and (end_time - prev_end_time) > TILT_SESSION_GAP
+        ):
+            consecutive_losses = 0
+        prev_end_time = end_time
+
         outcome = game_result if game_result in totals else "loss"
         totals[outcome] += 1
 

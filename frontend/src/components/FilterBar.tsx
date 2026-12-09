@@ -4,6 +4,7 @@ import type { GameFilters } from "../api/types";
 interface FilterBarProps {
   filters: GameFilters;
   onChange: (next: GameFilters) => void;
+  hideResult?: boolean;
 }
 
 const TIME_CLASSES = [
@@ -37,7 +38,11 @@ export function detectDateRangePreset(dateFrom?: string): string {
   return "";
 }
 
-export default function FilterBar({ filters, onChange }: FilterBarProps) {
+export default function FilterBar({
+  filters,
+  onChange,
+  hideResult = false,
+}: FilterBarProps) {
   const hasFilters = Boolean(
     filters.time_class ||
       filters.color ||
@@ -99,17 +104,19 @@ export default function FilterBar({ filters, onChange }: FilterBarProps) {
         <option value="black">Black</option>
       </select>
 
-      <select
-        aria-label="Result"
-        value={filters.result ?? ""}
-        onChange={(e) => onChange({ ...filters, result: e.target.value || undefined })}
-        className="rounded-lg border border-[#34312b] bg-[#161512] px-2.5 py-1.5 text-xs text-[#e5e2db] focus-visible:border-[#7fa650]"
-      >
-        <option value="">All results</option>
-        <option value="win">Wins</option>
-        <option value="draw">Draws</option>
-        <option value="loss">Losses</option>
-      </select>
+      {!hideResult && (
+        <select
+          aria-label="Result"
+          value={filters.result ?? ""}
+          onChange={(e) => onChange({ ...filters, result: e.target.value || undefined })}
+          className="rounded-lg border border-[#34312b] bg-[#161512] px-2.5 py-1.5 text-xs text-[#e5e2db] focus-visible:border-[#7fa650]"
+        >
+          <option value="">All results</option>
+          <option value="win">Wins</option>
+          <option value="draw">Draws</option>
+          <option value="loss">Losses</option>
+        </select>
+      )}
 
       <select
         aria-label="Rated"
