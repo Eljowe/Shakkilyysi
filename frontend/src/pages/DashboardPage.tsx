@@ -11,6 +11,7 @@ import OverviewCards from "../components/OverviewCards";
 import TimeManagementCard from "../components/TimeManagementCard";
 import AdvancedInsightsSection from "../components/AdvancedInsightsSection";
 import ImportPanel from "../components/ImportPanel";
+import { CardSkeleton, LoadingSpinner } from "../components/LoadingStates";
 import RatingChart from "../components/RatingChart";
 import TerminationChart from "../components/TerminationChart";
 import OpeningsTable from "../components/OpeningsTable";
@@ -262,26 +263,46 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {overviewQuery.data && <OverviewCards overview={overviewQuery.data} />}
+          {overviewQuery.isLoading ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <CardSkeleton heightClass="h-32" />
+              <CardSkeleton heightClass="h-32" />
+              <CardSkeleton heightClass="h-32" />
+            </div>
+          ) : overviewQuery.data ? (
+            <OverviewCards overview={overviewQuery.data} />
+          ) : null}
 
-          {timeMgmtQuery.data && (
+          {timeMgmtQuery.isLoading ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <CardSkeleton heightClass="h-44" />
+              <CardSkeleton heightClass="h-44" />
+            </div>
+          ) : timeMgmtQuery.data ? (
             <TimeManagementCard
               username={cleanUser}
               data={timeMgmtQuery.data}
               onBatchCompleted={invalidatePlayerQueries}
             />
-          )}
+          ) : null}
 
           {advancedQuery.data && (
             <AdvancedInsightsSection data={advancedQuery.data} />
           )}
 
-          {overviewQuery.data && (
+          {overviewQuery.isLoading ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <CardSkeleton heightClass="h-64" />
+              <CardSkeleton heightClass="h-64" />
+            </div>
+          ) : overviewQuery.data ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <RatingChart history={overviewQuery.data.rating_history} />
               <TerminationChart breakdown={overviewQuery.data.termination_breakdown} />
             </div>
-          )}
+          ) : null}
+
+          {openingsQuery.isLoading && <LoadingSpinner label="Loading opening statistics..." />}
 
           {openingsQuery.isError && (
             <div

@@ -9,6 +9,7 @@ import {
 import { api } from "../api/client";
 import type { GameFilters } from "../api/types";
 import FilterBar from "../components/FilterBar";
+import { CardSkeleton, LoadingSpinner } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
 
@@ -59,8 +60,13 @@ export default function StudyPlanPage() {
           </button>
         </div>
       ) : planQuery.isLoading ? (
-        <div className="py-16 text-center text-sm text-[#8f8a80]">
-          Analyzing your games...
+        <div className="space-y-4">
+          <LoadingSpinner label="Analyzing strengths, leaks & study plan..." />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <CardSkeleton heightClass="h-48" />
+            <CardSkeleton heightClass="h-48" />
+          </div>
+          <CardSkeleton heightClass="h-44" />
         </div>
       ) : !plan || plan.total_games === 0 ? (
         <div className="rounded-xl border border-[#2e2c27] bg-[#1e1d1a] p-10 text-center">

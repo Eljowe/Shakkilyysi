@@ -15,6 +15,7 @@ import { api } from "../api/client";
 import type { GameFilters } from "../api/types";
 import ChessgroundBoard, { type BoardArrow } from "../components/board/ChessgroundBoard";
 import { daysAgoIso, detectDateRangePreset } from "../components/FilterBar";
+import { LoadingSpinner } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
 
@@ -333,7 +334,7 @@ export default function ExplorerPage() {
                 </button>
               </div>
             ) : treeQuery.isLoading ? (
-              <div className="py-10 text-center text-xs text-[#8f8a80]">Loading tree...</div>
+              <LoadingSpinner label="Loading opening moves..." />
             ) : !treeQuery.data || treeQuery.data.moves.length === 0 ? (
               <div className="py-10 text-center text-xs text-[#8f8a80]">
                 No games reached this position with the current filters.
@@ -441,9 +442,7 @@ export default function ExplorerPage() {
             </div>
 
             {theoryQuery.isLoading ? (
-              <p className="py-4 text-center text-xs text-[#8f8a80]">
-                Fetching theory...
-              </p>
+              <LoadingSpinner label="Fetching reference theory..." />
             ) : !theoryQuery.data?.available || theoryQuery.data.moves.length === 0 ? (
               <p className="py-4 text-center text-xs text-[#8f8a80]">
                 Out of book (or reference database offline).

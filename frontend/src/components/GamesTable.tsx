@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { ExternalLink, ChevronLeft, ChevronRight, Microscope, Search } from "lucide-react";
 import type { GameSortBy, PaginatedGamesOut } from "../api/types";
+import { preloadAnalysis } from "../App";
+import { LoadingSpinner } from "./LoadingStates";
 
 interface GamesTableProps {
   username: string;
@@ -94,7 +96,7 @@ export default function GamesTable({
       </div>
 
       {isLoading ? (
-        <div className="py-10 text-center text-xs text-[#8f8a80]">Loading games...</div>
+        <LoadingSpinner label="Loading games archive..." />
       ) : !data || data.items.length === 0 ? (
         <div className="py-10 text-center text-xs text-[#8f8a80]">
           No games found for these filters.
@@ -181,7 +183,8 @@ export default function GamesTable({
                     <div className="inline-flex items-center gap-2">
                       <Link
                         to={`/player/${encodeURIComponent(username)}/game/${g.id}`}
-                        className="inline-flex items-center gap-1 rounded-md bg-[#7fa650]/15 px-2 py-1 text-[11px] font-medium text-[#b4db84] transition-colors hover:bg-[#7fa650]/25"
+                        onPointerDown={() => void preloadAnalysis()}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-md bg-[#7fa650]/15 px-2.5 py-1 text-[11px] font-medium text-[#b4db84] transition-colors hover:bg-[#7fa650]/25"
                         title="Open in Analysis Board"
                       >
                         <Microscope aria-hidden="true" className="h-3 w-3" />

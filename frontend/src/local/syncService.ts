@@ -12,19 +12,30 @@ const ARCHIVE_RE = /\/games\/(\d{4})\/(\d{2})\/?$/;
 
 async function fetchJsonWithRetry(url: string, maxRetries = 3): Promise<unknown> {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const res = await fetch(url);
+    let res: Response;
+    try {
+      res = await fetch(url);
+    } catch {
+      if (attempt === maxRetries) {
+        throw new Error(
+          "Could not reach Chess.com. Check your internet connection and try again."
+        );
+      }
+      await new Promise((r) => setTimeout(r, Math.min(800 * 2 ** attempt, 4000)));
+      continue;
+    }
     if (res.status === 404) {
-      throw new Error(`Not found: ${url}`);
+      throw new Error("Player not found on Chess.com. Double-check the username spelling.");
     }
     if (res.status === 429 || res.status >= 500) {
       if (attempt === maxRetries) {
-        throw new Error(`Chess.com returned HTTP ${res.status}`);
+        throw new Error(`Chess.com is rate-limiting requests (HTTP ${res.status}). Try again in a moment.`);
       }
       await new Promise((r) => setTimeout(r, Math.min(800 * 2 ** attempt, 5000)));
       continue;
     }
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} from ${url}`);
+      throw new Error(`Chess.com returned HTTP ${res.status}`);
     }
     return res.json();
   }

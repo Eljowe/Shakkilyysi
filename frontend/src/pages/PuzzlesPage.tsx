@@ -14,6 +14,7 @@ import {
 import { api } from "../api/client";
 import type { PersonalPuzzleOut } from "../api/types";
 import ChessgroundBoard, { type BoardArrow } from "../components/board/ChessgroundBoard";
+import { BoardPageSkeleton } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
 
@@ -192,7 +193,7 @@ export default function PuzzlesPage() {
           </button>
         </div>
       ) : puzzlesQuery.isLoading ? (
-        <div className="py-16 text-center text-sm text-[#8f8a80]">Loading puzzles...</div>
+        <BoardPageSkeleton label="Loading blunder puzzles..." />
       ) : !puzzle ? (
         <div className="rounded-xl border border-[#2e2c27] bg-[#1e1d1a] p-10 text-center">
           <p className="text-sm text-[#d8d4cb]">

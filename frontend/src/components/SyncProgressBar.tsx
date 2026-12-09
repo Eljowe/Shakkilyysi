@@ -70,7 +70,7 @@ export default function SyncProgressBar({
           Syncing Chess.com archives{status.current_month ? ` (${status.current_month})` : "..."}
         </span>
         <span className="tabular-nums text-[#a39e93]">
-          {status.synced_months} / {status.total_months || "?"} months · {status.new_games} new games
+          {pct}% ({status.synced_months}/{status.total_months || "?"} months · {status.new_games} new)
         </span>
       </div>
       <div className="h-2 w-full overflow-hidden rounded-full bg-[#2b2925]">

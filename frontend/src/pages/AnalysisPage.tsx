@@ -1,24 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Chess } from "chess.js";
 import {
   ArrowLeft,
+  Check,
   ChevronFirst,
   ChevronLast,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Cpu,
   ExternalLink,
   FileText,
   FlipVertical2,
   GitBranch,
+  Loader2,
   RotateCcw,
 } from "lucide-react";
 import { api } from "../api/client";
 import ChessgroundBoard, { type BoardArrow } from "../components/board/ChessgroundBoard";
 import EvalBar, { formatEval } from "../components/board/EvalBar";
 import EvalGraph from "../components/board/EvalGraph";
+import { BoardPageSkeleton } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
 import { useStockfish } from "../engine/useStockfish";
@@ -121,6 +125,9 @@ export default function AnalysisPage() {
   const [customPgn, setCustomPgn] = useState<string>(navState?.pgn ?? "");
   const [pgnDrawerOpen, setPgnDrawerOpen] = useState(false);
   const [pgnInput, setPgnInput] = useState("");
+  const [pgnError, setPgnError] = useState<string | null>(null);
+  const [copiedWhat, setCopiedWhat] = useState<"fen" | "pgn" | null>(null);
+  const activeMoveRef = useRef<HTMLButtonElement | null>(null);
 
   const [ply, setPly] = useState(0);
   const [orientation, setOrientation] = useState<"white" | "black">("white");
@@ -246,11 +253,45 @@ export default function AnalysisPage() {
     handleBoardMove(uci.slice(0, 2), uci.slice(2, 4), uci.length >= 5 ? uci[4] : undefined);
   }
 
+  useEffect(() => {
+    if (variation.length === 0 && activeMoveRef.current) {
+      activeMoveRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [ply, variation.length]);
+
   function handleLoadPgn() {
-    setCustomPgn(pgnInput);
-    setPly(0);
-    setVariation([]);
-    setPgnDrawerOpen(false);
+    setPgnError(null);
+    if (!pgnInput.trim()) {
+      setCustomPgn("");
+      setPly(0);
+      setVariation([]);
+      setPgnDrawerOpen(false);
+      return;
+    }
+    try {
+      const testChess = new Chess();
+      testChess.loadPgn(pgnInput);
+      setCustomPgn(pgnInput);
+      setPly(0);
+      setVariation([]);
+      setPgnDrawerOpen(false);
+    } catch {
+      setPgnError("Could not parse PGN — check move notation and try again.");
+    }
+  }
+
+  async function copyText(kind: "fen" | "pgn") {
+    const text =
+      kind === "fen"
+        ? currentStep.fen
+        : game?.pgn || customPgn || timeline.slice(1).map((s) => s.san).join(" ");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedWhat(kind);
+      window.setTimeout(() => setCopiedWhat(null), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
   }
 
   const movePairs = useMemo(() => {
@@ -369,10 +410,18 @@ export default function AnalysisPage() {
             id="pgn-paste-input"
             rows={4}
             value={pgnInput}
-            onChange={(e) => setPgnInput(e.target.value)}
+            onChange={(e) => {
+              setPgnInput(e.target.value);
+              setPgnError(null);
+            }}
             placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ..."
             className="w-full rounded-lg border border-[#3a3731] bg-[#161512] p-3 font-mono text-xs text-[#edebe6] focus-visible:border-[#7fa650]"
           />
+          {pgnError && (
+            <p role="alert" className="mt-2 text-xs text-[#f0a3a3]">
+              {pgnError}
+            </p>
+          )}
           <div className="mt-2 flex justify-end gap-2">
             <button
               type="button"
@@ -407,7 +456,7 @@ export default function AnalysisPage() {
           </button>
         </div>
       ) : gameQuery.isLoading ? (
-        <div className="py-16 text-center text-sm text-[#8f8a80]">Loading game...</div>
+        <BoardPageSkeleton label="Loading game & board..." />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: Eval Bar + Board + Controls */}
@@ -439,7 +488,7 @@ export default function AnalysisPage() {
                 <button
                   type="button"
                   onClick={() => goToPly(0)}
-                  className="rounded-lg p-2 text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec]"
                   aria-label="First move"
                   title="Start (Home)"
                 >
@@ -452,7 +501,7 @@ export default function AnalysisPage() {
                       ? setVariation((prev) => prev.slice(0, -1))
                       : goToPly(ply - 1)
                   }
-                  className="rounded-lg p-2 text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec]"
                   aria-label="Previous move"
                   title="Previous (←)"
                 >
@@ -462,7 +511,7 @@ export default function AnalysisPage() {
                   type="button"
                   onClick={() => goToPly(ply + 1)}
                   disabled={variation.length > 0 || ply >= timeline.length - 1}
-                  className="rounded-lg p-2 text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec] disabled:opacity-40"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec] disabled:opacity-40"
                   aria-label="Next move"
                   title="Next (→)"
                 >
@@ -471,20 +520,25 @@ export default function AnalysisPage() {
                 <button
                   type="button"
                   onClick={() => goToPly(timeline.length - 1)}
-                  className="rounded-lg p-2 text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#c7c2b8] hover:bg-[#262420] hover:text-[#f3f1ec]"
                   aria-label="Last move"
                   title="End (End)"
                 >
                   <ChevronLast aria-hidden="true" className="h-4 w-4" />
                 </button>
+                {timeline.length > 1 && (
+                  <span className="ml-1 font-mono text-xs tabular-nums text-[#9c9689]">
+                    {Math.ceil(ply / 2)}/{Math.ceil((timeline.length - 1) / 2)}
+                  </span>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {variation.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setVariation([])}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#b58863]/20 px-2.5 py-1.5 text-xs font-medium text-[#e6c29f] ring-1 ring-[#b58863]/40 hover:bg-[#b58863]/30"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#b58863]/20 px-2.5 py-1.5 text-xs font-medium text-[#e6c29f] ring-1 ring-[#b58863]/40 hover:bg-[#b58863]/30"
                   >
                     <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
                     Back to main line
@@ -492,8 +546,34 @@ export default function AnalysisPage() {
                 )}
                 <button
                   type="button"
+                  onClick={() => void copyText("fen")}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#34312b] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                  title="Copy current FEN"
+                >
+                  {copiedWhat === "fen" ? (
+                    <Check aria-hidden="true" className="h-3.5 w-3.5 text-[#9cc668]" />
+                  ) : (
+                    <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                  )}
+                  {copiedWhat === "fen" ? "Copied" : "FEN"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyText("pgn")}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#34312b] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                  title="Copy game PGN"
+                >
+                  {copiedWhat === "pgn" ? (
+                    <Check aria-hidden="true" className="h-3.5 w-3.5 text-[#9cc668]" />
+                  ) : (
+                    <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                  )}
+                  {copiedWhat === "pgn" ? "Copied" : "PGN"}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setOrientation((o) => (o === "white" ? "black" : "white"))}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#34312b] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#34312b] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:bg-[#262420] hover:text-[#f3f1ec]"
                   title="Flip board (F)"
                 >
                   <FlipVertical2 aria-hidden="true" className="h-3.5 w-3.5" />
@@ -512,8 +592,11 @@ export default function AnalysisPage() {
                   <Cpu aria-hidden="true" className="h-4 w-4 text-[#9cc668]" />
                   <h2 className="text-sm font-semibold text-[#f3f1ec]">Stockfish WASM</h2>
                   {engineEnabled && (
-                    <span className="rounded bg-[#2b2925] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#9c9689]">
-                      d{stockfish.depth}/{engineDepth}
+                    <span className="inline-flex items-center gap-1 rounded bg-[#2b2925] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#9c9689]">
+                      {(!stockfish.ready || stockfish.searching) && (
+                        <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin text-[#9cc668]" />
+                      )}
+                      {stockfish.ready ? `d${stockfish.depth}/${engineDepth}` : "booting..."}
                     </span>
                   )}
                 </div>
@@ -551,9 +634,17 @@ export default function AnalysisPage() {
               {!engineEnabled ? (
                 <p className="text-xs text-[#8f8a80]">Engine paused. Toggle ON to analyze.</p>
               ) : stockfish.lines.length === 0 ? (
-                <p className="text-xs text-[#8f8a80]">
-                  {stockfish.ready ? "Calculating best lines..." : "Loading Stockfish WASM..."}
-                </p>
+                <div
+                  role="status"
+                  className="flex items-center gap-2 py-2 text-xs text-[#9c9689]"
+                >
+                  <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin text-[#9cc668]" />
+                  <span>
+                    {stockfish.ready
+                      ? "Calculating best lines..."
+                      : "Initializing Stockfish WASM engine..."}
+                  </span>
+                </div>
               ) : (
                 <div className="space-y-1.5">
                   {stockfish.lines.map((line) => (
@@ -665,6 +756,11 @@ export default function AnalysisPage() {
                         step ? (
                           <button
                             key={step.ply}
+                            ref={
+                              variation.length === 0 && ply === step.ply
+                                ? activeMoveRef
+                                : undefined
+                            }
                             type="button"
                             onClick={() => goToPly(step.ply)}
                             className={`flex items-center justify-between rounded px-2 py-1 text-left font-mono transition-colors ${

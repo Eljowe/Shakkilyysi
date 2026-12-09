@@ -8,6 +8,13 @@ import {
   Puzzle,
   Users,
 } from "lucide-react";
+import {
+  preloadAnalysis,
+  preloadDashboard,
+  preloadExplorer,
+  preloadPuzzles,
+  preloadStudyPlan,
+} from "../App";
 
 interface PlayerNavHeaderProps {
   username: string;
@@ -28,24 +35,27 @@ export default function PlayerNavHeader({
   const base = `/player/${encodeURIComponent(username)}`;
 
   const tabs = [
-    { to: base, label: "Overview", icon: BarChart3, active: pathname === base },
+    { to: base, label: "Overview", icon: BarChart3, active: pathname === base, preload: preloadDashboard },
     {
       to: `${base}/study-plan`,
       label: "Study Plan",
       icon: BookOpen,
       active: pathname === `${base}/study-plan`,
+      preload: preloadStudyPlan,
     },
     {
       to: `${base}/explorer`,
       label: "Opening Explorer",
       icon: Compass,
       active: pathname === `${base}/explorer`,
+      preload: preloadExplorer,
     },
     {
       to: `${base}/puzzles`,
       label: "Blunder Puzzles",
       icon: Puzzle,
       active: pathname === `${base}/puzzles`,
+      preload: preloadPuzzles,
     },
     {
       to: `${base}/analysis`,
@@ -56,6 +66,7 @@ export default function PlayerNavHeader({
         pathname.startsWith(`${base}/game/`) ||
         pathname === "/analysis" ||
         pathname.startsWith("/game/"),
+      preload: preloadAnalysis,
     },
   ];
 
@@ -111,10 +122,11 @@ export default function PlayerNavHeader({
         aria-label="Player sections"
         className="hidden flex-wrap items-center gap-1 sm:flex"
       >
-        {tabs.map(({ to, label, icon: Icon, active }) => (
+        {tabs.map(({ to, label, icon: Icon, active, preload }) => (
           <Link
             key={label}
             to={to}
+            onPointerDown={() => void preload()}
             aria-current={active ? "page" : undefined}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
               active

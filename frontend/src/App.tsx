@@ -1,17 +1,25 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import HomePage from "./pages/HomePage";
+import OfflineBanner from "./components/OfflineBanner";
+import { LoadingSpinner } from "./components/LoadingStates";
 
-const DashboardPage = lazy(() => import("./pages/DashboardPage"));
-const ExplorerPage = lazy(() => import("./pages/ExplorerPage"));
-const AnalysisPage = lazy(() => import("./pages/AnalysisPage"));
-const PuzzlesPage = lazy(() => import("./pages/PuzzlesPage"));
-const StudyPlanPage = lazy(() => import("./pages/StudyPlanPage"));
+export const preloadDashboard = () => import("./pages/DashboardPage");
+export const preloadExplorer = () => import("./pages/ExplorerPage");
+export const preloadAnalysis = () => import("./pages/AnalysisPage");
+export const preloadPuzzles = () => import("./pages/PuzzlesPage");
+export const preloadStudyPlan = () => import("./pages/StudyPlanPage");
+
+const DashboardPage = lazy(preloadDashboard);
+const ExplorerPage = lazy(preloadExplorer);
+const AnalysisPage = lazy(preloadAnalysis);
+const PuzzlesPage = lazy(preloadPuzzles);
+const StudyPlanPage = lazy(preloadStudyPlan);
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#161512] text-xs text-[#9c9689]">
-      Loading view...
+    <div className="flex min-h-dvh items-center justify-center bg-[#161512]">
+      <LoadingSpinner label="Opening view..." />
     </div>
   );
 }
@@ -19,6 +27,7 @@ function RouteFallback() {
 export default function App() {
   return (
     <div className="min-h-dvh bg-[#161512] pt-[env(safe-area-inset-top)] text-[#edebe6]">
+      <OfflineBanner />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
