@@ -102,7 +102,8 @@ export default function OpeningsTable({
           No openings match the current filters.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[600px] text-left text-xs tabular-nums">
             <thead className="border-b border-[#2b2925] text-[#9c9689]">
               <tr>
@@ -199,6 +200,91 @@ export default function OpeningsTable({
             </tbody>
           </table>
         </div>
+
+        <ul className="space-y-2 md:hidden">
+          {rows.map((row, idx) => {
+            const isSelected = Boolean(row.eco && selectedEco === row.eco);
+            return (
+              <li key={`${row.player_color}-${row.eco ?? "none"}-${row.opening_name ?? idx}`}>
+                <button
+                  type="button"
+                  aria-pressed={isSelected}
+                  disabled={!row.eco}
+                  onClick={() =>
+                    onSelectEco(row.eco ? (isSelected ? undefined : row.eco) : undefined)
+                  }
+                  className={`w-full rounded-lg border p-3 text-left transition-colors tabular-nums disabled:cursor-default ${
+                    isSelected
+                      ? "border-[#7fa650] bg-[#7fa650]/10"
+                      : "border-[#2b2925] bg-[#161512] hover:border-[#3d3a33]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span
+                        className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold capitalize ${
+                          row.player_color === "white"
+                            ? "bg-[#f0ede6] text-[#161512]"
+                            : "bg-[#2b2925] text-[#f0ede6] ring-1 ring-[#4b473e]"
+                        }`}
+                      >
+                        {row.player_color}
+                      </span>
+                      {row.eco && (
+                        <span className="shrink-0 rounded bg-[#2b2925] px-1.5 py-0.5 font-mono text-[11px] text-[#b4db84]">
+                          {row.eco}
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1 truncate font-medium text-[#edebe6]">
+                        {row.opening_name ?? "Unknown opening"}
+                      </span>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <span
+                        className={`font-semibold ${
+                          row.win_rate >= 55
+                            ? "text-[#9cc668]"
+                            : row.win_rate <= 45
+                              ? "text-[#e06c6c]"
+                              : "text-[#f3f1ec]"
+                        }`}
+                      >
+                        {row.win_rate.toFixed(1)}%
+                      </span>
+                      <span className="ml-1 text-[11px] text-[#9c9689]">{row.games}g</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#2b2925]">
+                    <div className="bg-[#7fa650]" style={{ width: `${row.win_rate}%` }} />
+                    <div className="bg-[#78756e]" style={{ width: `${row.draw_rate}%` }} />
+                    <div className="bg-[#c33c3c]" style={{ width: `${row.loss_rate}%` }} />
+                  </div>
+
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="whitespace-nowrap text-[#c7c2b8]">
+                      <span className="text-[#9cc668]">{row.win_rate.toFixed(1)}%</span>
+                      {" / "}
+                      <span className="text-[#9c9689]">{row.draw_rate.toFixed(1)}%</span>
+                      {" / "}
+                      <span className="text-[#e06c6c]">{row.loss_rate.toFixed(1)}%</span>
+                    </span>
+                    <span className="shrink-0 text-right text-[#9c9689]">
+                      TPR{" "}
+                      <span className="font-mono text-[#edebe6]">
+                        {row.performance_rating ?? "—"}
+                      </span>
+                      <span className="ml-2">
+                        Opp {Math.round(row.avg_opponent_rating)}
+                      </span>
+                    </span>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        </>
       )}
     </section>
   );

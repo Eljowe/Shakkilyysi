@@ -35,7 +35,7 @@ export default function GamesTable({
         </h2>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+          <div className="relative w-full sm:w-52">
             <label htmlFor="games-search-input" className="sr-only">
               Search opponent or opening
             </label>
@@ -49,7 +49,7 @@ export default function GamesTable({
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Opponent or opening..."
-              className="w-44 rounded-lg border border-[#34312b] bg-[#161512] py-1.5 pr-2.5 pl-8 text-xs text-[#e5e2db] placeholder-[#6b675f] focus-visible:border-[#7fa650] sm:w-52"
+              className="w-full rounded-lg border border-[#34312b] bg-[#161512] py-1.5 pr-2.5 pl-8 text-xs text-[#e5e2db] placeholder-[#6b675f] focus-visible:border-[#7fa650] sm:w-52"
             />
           </div>
 
@@ -57,7 +57,7 @@ export default function GamesTable({
             aria-label="Sort games"
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as GameSortBy)}
-            className="rounded-lg border border-[#34312b] bg-[#161512] px-2.5 py-1.5 text-xs text-[#e5e2db]"
+            className="flex-1 rounded-lg border border-[#34312b] bg-[#161512] px-2.5 py-1.5 text-xs text-[#e5e2db] sm:flex-none"
           >
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
@@ -102,7 +102,8 @@ export default function GamesTable({
           No games found for these filters.
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[680px] text-left text-xs tabular-nums">
             <thead className="border-b border-[#2b2925] text-[#9c9689]">
               <tr>
@@ -206,6 +207,103 @@ export default function GamesTable({
             </tbody>
           </table>
         </div>
+
+        <ul className="space-y-2.5 md:hidden">
+          {data.items.map((g) => (
+            <li
+              key={g.id}
+              className="rounded-lg border border-[#2b2925] bg-[#161512] p-3 text-xs tabular-nums"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold capitalize ${
+                      g.player_color === "white"
+                        ? "bg-[#f0ede6] text-[#161512]"
+                        : "bg-[#2b2925] text-[#f0ede6] ring-1 ring-[#4b473e]"
+                    }`}
+                  >
+                    {g.player_color}
+                  </span>
+                  <span className="min-w-0 truncate font-semibold text-[#f3f1ec]">
+                    {g.opponent_username}
+                  </span>
+                  <span className="shrink-0 text-[#8f8a80]">({g.opponent_rating})</span>
+                </div>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                    g.result === "win"
+                      ? "bg-[#7fa650]/15 text-[#b4db84]"
+                      : g.result === "loss"
+                        ? "bg-[#c33c3c]/15 text-[#f0a3a3]"
+                        : "bg-[#2b2925] text-[#c7c2b8]"
+                  }`}
+                >
+                  {g.result}
+                  <span className="font-normal opacity-80">· {g.termination}</span>
+                </span>
+              </div>
+
+              <div className="mt-2 flex items-center gap-1.5">
+                {g.eco && (
+                  <span className="shrink-0 font-mono text-[11px] text-[#b4db84]">{g.eco}</span>
+                )}
+                <span className="min-w-0 flex-1 truncate text-[#c7c2b8]">
+                  {g.opening_name ?? "—"}
+                </span>
+                {g.opening_win_rate !== null && (
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                      g.opening_win_rate < 45
+                        ? "bg-[#c33c3c]/15 text-[#f0a3a3]"
+                        : g.opening_win_rate >= 55
+                          ? "bg-[#7fa650]/15 text-[#b4db84]"
+                          : "bg-[#2b2925] text-[#9c9689]"
+                    }`}
+                    title="Your overall win % in this opening"
+                  >
+                    {g.opening_win_rate.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#24221e] pt-2">
+                <div className="min-w-0 truncate text-[11px] text-[#9c9689]">
+                  {new Date(g.end_time).toLocaleDateString()}
+                  {" · "}
+                  <span className="capitalize">{g.time_class}</span>
+                  {g.chesscom_accuracy !== null && (
+                    <>
+                      {" · "}
+                      <span>{g.chesscom_accuracy.toFixed(1)}% acc</span>
+                    </>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Link
+                    to={`/player/${encodeURIComponent(username)}/game/${g.id}`}
+                    onPointerDown={() => void preloadAnalysis()}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-md bg-[#7fa650]/15 px-2.5 py-1 text-[11px] font-medium text-[#b4db84] transition-colors hover:bg-[#7fa650]/25"
+                    title="Open in Analysis Board"
+                  >
+                    <Microscope aria-hidden="true" className="h-3 w-3" />
+                    Analyze
+                  </Link>
+                  <a
+                    href={g.chesscom_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex min-h-[36px] min-w-[36px] items-center justify-center text-[#8f8a80] hover:text-[#b4db84]"
+                    aria-label={`Open game against ${g.opponent_username} on Chess.com`}
+                  >
+                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        </>
       )}
     </section>
   );
