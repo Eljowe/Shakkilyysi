@@ -20,6 +20,8 @@ import type {
   PhaseTimeStatOut,
   PlayerOut,
   RatingPointOut,
+  RepertoireDrillOut,
+  EndgameDrillOut,
   StudyPlanOut,
   StudyRecommendationOut,
   TiltBucketOut,
@@ -1238,5 +1240,204 @@ export const localAnalytics = {
     }
     const saved = await localDb.putPuzzle(puzzle);
     return { ...saved, id: saved.id ?? puzzleId };
+  },
+
+  async getRepertoireDrills(
+    username: string,
+    filters: GameFilters = {},
+    limit = 10
+  ): Promise<RepertoireDrillOut[]> {
+    const games = applyFilters(await localDb.getGamesByUser(username), {
+      ...filters,
+      result: undefined,
+    });
+    // Aggregate player-turn opening positions (plies 2..14)
+    type PosBucket = {
+      fenKey: string;
+      player_color: "white" | "black";
+      ply: number;
+      eco: string | null;
+      opening_name: string | null;
+      moves: Map<string, { san: string; uci: string; g: number; w: number }>;
+    };
+    const posMap = new Map<string, PosBucket>();
+
+    for (const g of games) {
+      for (const pos of g.positions) {
+        if (pos.ply < 2 || pos.ply > 14) continue;
+        const isWhiteTurn = pos.ply % 2 === 1;
+        if ((g.player_color === "white") !== isWhiteTurn) continue;
+        const pk = `${g.player_color}:${pos.fen_key}`;
+        let bucket = posMap.get(pk);
+        if (!bucket) {
+          bucket = {
+            fenKey: pos.fen_key,
+            player_color: g.player_color,
+            ply: pos.ply,
+            eco: g.eco,
+            opening_name: g.opening_name,
+            moves: new Map(),
+          };
+          posMap.set(pk, bucket);
+        }
+        const m = bucket.moves.get(pos.move_uci) ?? {
+          san: pos.move_san,
+          uci: pos.move_uci,
+          g: 0,
+          w: 0,
+        };
+        m.g += 1;
+        if (g.result === "win") m.w += 1;
+        bucket.moves.set(pos.move_uci, m);
+      }
+    }
+
+    const candidates: Array<{
+      bucket: PosBucket;
+      weak: { san: string; uci: string; g: number; wr: number };
+      ownBest: { san: string; uci: string; g: number; wr: number } | null;
+      score: number;
+    }> = [];
+
+    for (const bucket of posMap.values()) {
+      const list = [...bucket.moves.values()].map((m) => ({
+        ...m,
+        wr: rate(m.w, m.g),
+      }));
+      const weak = list
+        .filter((m) => m.g >= 2 && m.wr <= 45)
+        .sort((a, b) => (50 - b.wr) * Math.sqrt(b.g) - (50 - a.wr) * Math.sqrt(a.g))[0];
+      if (!weak) continue;
+      const ownBest =
+        list
+          .filter((m) => m.uci !== weak.uci && m.g >= 2 && m.wr >= weak.wr + 15)
+          .sort((a, b) => b.wr - a.wr || b.g - a.g)[0] ?? null;
+      candidates.push({
+        bucket,
+        weak,
+        ownBest,
+        score: (50 - weak.wr) * Math.sqrt(weak.g),
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const drills: RepertoireDrillOut[] = [];
+
+    for (const c of candidates) {
+      if (drills.length >= limit) break;
+      const fullFen = `${c.bucket.fenKey} 0 ${Math.ceil(c.bucket.ply / 2)}`;
+      if (c.ownBest) {
+        drills.push({
+          id: `${c.bucket.player_color}-${c.bucket.ply}-${c.weak.uci}`,
+          fen: fullFen,
+          player_color: c.bucket.player_color,
+          ply: c.bucket.ply,
+          eco: c.bucket.eco,
+          opening_name: c.bucket.opening_name,
+          weak_move_san: c.weak.san,
+          weak_move_uci: c.weak.uci,
+          weak_win_rate: c.weak.wr,
+          weak_games: c.weak.g,
+          best_move_san: c.ownBest.san,
+          best_move_uci: c.ownBest.uci,
+          source: "your_games",
+        });
+        continue;
+      }
+      // Fall back to Lichess theory for the strongest alternative
+      const theory = await this.getOpeningTheory(fullFen, "lichess");
+      const alt = theory.moves.find((m) => m.uci !== c.weak.uci);
+      if (alt) {
+        drills.push({
+          id: `${c.bucket.player_color}-${c.bucket.ply}-${c.weak.uci}`,
+          fen: fullFen,
+          player_color: c.bucket.player_color,
+          ply: c.bucket.ply,
+          eco: c.bucket.eco ?? theory.opening?.eco ?? null,
+          opening_name: c.bucket.opening_name ?? theory.opening?.name ?? null,
+          weak_move_san: c.weak.san,
+          weak_move_uci: c.weak.uci,
+          weak_win_rate: c.weak.wr,
+          weak_games: c.weak.g,
+          best_move_san: alt.san,
+          best_move_uci: alt.uci,
+          source: "lichess_theory",
+        });
+      }
+    }
+    return drills;
+  },
+
+  async getEndgameDrills(username: string, limit = 12): Promise<EndgameDrillOut[]> {
+    const games = (await localDb.getGamesByUser(username))
+      .filter((g) => g.ply_count >= 40 && (g.result === "loss" || g.result === "draw"))
+      .sort((a, b) => Date.parse(b.end_time) - Date.parse(a.end_time))
+      .slice(0, 120);
+
+    const drills: EndgameDrillOut[] = [];
+    for (const g of games) {
+      if (drills.length >= limit) break;
+      if (!g.pgn) continue;
+      try {
+        const loader = new Chess();
+        loader.loadPgn(g.pgn);
+        const history = loader.history({ verbose: true });
+        if (history.length < 40) continue;
+
+        const replay = new Chess();
+        let entryFen: string | null = null;
+        let entryPly = 0;
+        let endgameType: string | null = null;
+
+        for (let i = 0; i < history.length - 6; i++) {
+          replay.move(history[i]);
+          const ply = i + 1;
+          if (ply < 36) continue;
+          const board = replay.board();
+          let q = 0;
+          let r = 0;
+          let m = 0;
+          let nonKing = 0;
+          for (const row of board) {
+            for (const cell of row) {
+              if (!cell || cell.type === "k") continue;
+              nonKing += 1;
+              if (cell.type === "q") q += 1;
+              else if (cell.type === "r") r += 1;
+              else if (cell.type === "b" || cell.type === "n") m += 1;
+            }
+          }
+          const isPlayerTurn =
+            (replay.turn() === "w" && g.player_color === "white") ||
+            (replay.turn() === "b" && g.player_color === "black");
+          if (nonKing <= 12 && q === 0 && isPlayerTurn) {
+            if (r === 0 && m === 0) endgameType = "Pawn endgame";
+            else if (r > 0 && m === 0) endgameType = "Rook endgame";
+            else if (r === 0 && m > 0) endgameType = "Minor piece endgame";
+            else endgameType = "Rook + Minor endgame";
+            entryFen = replay.fen();
+            entryPly = ply;
+            break;
+          }
+        }
+
+        if (entryFen && endgameType) {
+          drills.push({
+            id: `eg-${g.id ?? g.chesscom_url}-${entryPly}`,
+            game_id: g.id ?? 0,
+            fen: entryFen,
+            player_color: g.player_color,
+            ply: entryPly,
+            endgame_type: endgameType,
+            result: g.result,
+            opponent_username: g.opponent_username,
+            opening_name: g.opening_name,
+          });
+        }
+      } catch {
+        // skip unparseable PGN
+      }
+    }
+    return drills;
   },
 };

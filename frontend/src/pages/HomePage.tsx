@@ -253,6 +253,32 @@ export default function HomePage() {
               );
             })}
           </ul>
+          {(() => {
+            const firstChessCom = recent.find(
+              (u) => !u.startsWith("lichess:") && !u.startsWith("combined:")
+            );
+            const firstLichess = recent.find((u) => u.startsWith("lichess:"));
+            if (!firstChessCom || !firstLichess) return null;
+            const combinedKey = `combined:${firstChessCom}+${firstLichess}`;
+            return (
+              <Link
+                to={`/player/${encodeURIComponent(combinedKey)}`}
+                className="mt-2.5 flex items-center justify-between rounded-xl border border-[#7fa650]/40 bg-[#7fa650]/10 px-4 py-3 text-xs transition-colors hover:bg-[#7fa650]/15"
+              >
+                <div>
+                  <p className="font-semibold text-[#cfe5b0]">
+                    Open unified profile (Chess.com + Lichess)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#a39e93]">
+                    Combines <span className="font-mono">{firstChessCom}</span> &amp;{" "}
+                    <span className="font-mono">{firstLichess.slice(8)}</span> into one
+                    dashboard, opening tree, and study plan.
+                  </p>
+                </div>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#9cc668]" />
+              </Link>
+            );
+          })()}
         </section>
       )}
 

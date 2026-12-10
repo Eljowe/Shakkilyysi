@@ -122,8 +122,37 @@ function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+export function parseCombinedUsers(username: string): string[] | null {
+  const clean = username.trim().toLowerCase();
+  if (!clean.startsWith("combined:")) return null;
+  const parts = clean
+    .slice("combined:".length)
+    .split("+")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length >= 2 ? parts : null;
+}
+
 export const localDb = {
   async getPlayer(username: string): Promise<LocalPlayerRecord | undefined> {
+    const combined = parseCombinedUsers(username);
+    if (combined) {
+      const records = await Promise.all(combined.map((u) => localDb.getPlayer(u)));
+      const found = records.filter((r): r is LocalPlayerRecord => Boolean(r));
+      if (found.length === 0) return undefined;
+      return {
+        username: username.trim().toLowerCase(),
+        avatar_url: found.find((r) => r.avatar_url)?.avatar_url ?? null,
+        title: found.find((r) => r.title)?.title ?? null,
+        ratings: found[0].ratings,
+        last_synced_at:
+          found
+            .map((r) => r.last_synced_at)
+            .filter((d): d is string => Boolean(d))
+            .sort()
+            .pop() ?? null,
+      };
+    }
     const db = await openDb();
     const tx = db.transaction("players", "readonly");
     return reqToPromise(tx.objectStore("players").get(username.toLowerCase()));
@@ -149,6 +178,20 @@ export const localDb = {
 
   async getGamesByUser(username: string): Promise<LocalGameRecord[]> {
     const key = username.toLowerCase();
+    const combined = parseCombinedUsers(key);
+    if (combined) {
+      const batches = await Promise.all(combined.map((u) => localDb.getGamesByUser(u)));
+      const seen = new Set<string>();
+      const merged: LocalGameRecord[] = [];
+      for (const batch of batches) {
+        for (const g of batch) {
+          if (seen.has(g.chesscom_url)) continue;
+          seen.add(g.chesscom_url);
+          merged.push(g);
+        }
+      }
+      return merged;
+    }
     const cached = gamesCache.get(key);
     if (cached) return cached;
     const promise = (async () => {
@@ -227,6 +270,11 @@ export const localDb = {
   },
 
   async getPuzzlesByUser(username: string): Promise<LocalPuzzleRecord[]> {
+    const combined = parseCombinedUsers(username);
+    if (combined) {
+      const batches = await Promise.all(combined.map((u) => localDb.getPuzzlesByUser(u)));
+      return batches.flat();
+    }
     const db = await openDb();
     const tx = db.transaction("puzzles", "readonly");
     return reqToPromise(

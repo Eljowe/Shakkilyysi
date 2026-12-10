@@ -1,5 +1,5 @@
 import type { SyncStatusOut } from "../api/types";
-import { localDb, type LocalGameRecord } from "./db";
+import { localDb, parseCombinedUsers, type LocalGameRecord } from "./db";
 import {
   extractPositionsFromPgn,
   normalizeTermination,
@@ -107,6 +107,43 @@ class LocalSyncManager {
   }
 
   private async runSync(key: string, status: SyncStatusOut): Promise<void> {
+    const combined = parseCombinedUsers(key);
+    if (combined) {
+      try {
+        status.total_months = combined.length;
+        status.synced_months = 0;
+        let totalNew = 0;
+        for (const sub of combined) {
+          status.current_month = sub.startsWith("lichess:") ? `Lichess: ${sub.slice(8)}` : `Chess.com: ${sub}`;
+          this.emit(status);
+          const subStatus: SyncStatusOut = {
+            username: sub,
+            status: "running",
+            total_months: 0,
+            synced_months: 0,
+            new_games: 0,
+            current_month: null,
+            error: null,
+          };
+          await this.runSync(sub, subStatus);
+          totalNew += subStatus.new_games;
+          status.synced_months += 1;
+          status.new_games = totalNew;
+          this.emit(status);
+        }
+        status.status = "completed";
+        status.current_month = null;
+        this.emit(status);
+      } catch (err) {
+        status.status = "error";
+        status.error = err instanceof Error ? err.message : "Combined sync failed";
+        this.emit(status);
+      } finally {
+        this.running.delete(key);
+      }
+      return;
+    }
+
     if (key.startsWith("lichess:")) {
       await this.runLichessSync(key, key.slice("lichess:".length), status);
       return;

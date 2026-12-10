@@ -14,6 +14,7 @@ import {
 import { api } from "../api/client";
 import type { PersonalPuzzleOut } from "../api/types";
 import ChessgroundBoard, { type BoardArrow } from "../components/board/ChessgroundBoard";
+import EndgameDrillPanel from "../components/EndgameDrillPanel";
 import { BoardPageSkeleton } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
@@ -33,6 +34,7 @@ type AttemptState = "playing" | "solved" | "wrong" | "revealed";
 export default function PuzzlesPage() {
   const { username = "" } = useParams();
   const cleanUser = username.trim().toLowerCase();
+  const [mode, setMode] = useState<"puzzles" | "endgames">("puzzles");
 
   const [sessionQueue, setSessionQueue] = useState<PersonalPuzzleOut[]>([]);
   const [index, setIndex] = useState(0);
@@ -166,34 +168,66 @@ export default function PuzzlesPage() {
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 pb-24 sm:px-6 sm:pb-6">
       <PlayerNavHeader
         username={cleanUser}
-        subtitle="Personal Blunder Puzzles — extracted from your own games with spaced repetition"
+        subtitle={
+          mode === "puzzles"
+            ? "Personal Blunder Puzzles — extracted from your own games with spaced repetition"
+            : "Endgame Drills — replay your lost & drawn endgames against Stockfish WASM"
+        }
         rightSlot={
-          puzzles.length > 0 ? (
-            <div className="flex items-center gap-2">
-              <span className="rounded-lg border border-[#2e2c27] bg-[#1e1d1a] px-3 py-1.5 text-xs tabular-nums text-[#c7c2b8]">
-                Puzzle {index + 1} of {puzzles.length}
-              </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg bg-[#161512] p-0.5 ring-1 ring-[#2e2c27]">
               <button
                 type="button"
-                onClick={async () => {
-                  const fresh = await puzzlesQuery.refetch();
-                  if (fresh.data) {
-                    setSessionQueue(fresh.data);
-                    setIndex(0);
-                  }
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:border-[#7fa650]"
-                title="Reload due puzzles"
+                onClick={() => setMode("puzzles")}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  mode === "puzzles"
+                    ? "bg-[#7fa650]/20 text-[#b4db84]"
+                    : "text-[#9c9689] hover:text-[#edebe6]"
+                }`}
               >
-                <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-                Refresh
+                Blunder puzzles
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("endgames")}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  mode === "endgames"
+                    ? "bg-[#7fa650]/20 text-[#b4db84]"
+                    : "text-[#9c9689] hover:text-[#edebe6]"
+                }`}
+              >
+                Endgame drills
               </button>
             </div>
-          ) : undefined
+            {mode === "puzzles" && puzzles.length > 0 && (
+              <>
+                <span className="rounded-lg border border-[#2e2c27] bg-[#1e1d1a] px-3 py-1.5 text-xs tabular-nums text-[#c7c2b8]">
+                  Puzzle {index + 1} of {puzzles.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const fresh = await puzzlesQuery.refetch();
+                    if (fresh.data) {
+                      setSessionQueue(fresh.data);
+                      setIndex(0);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:border-[#7fa650]"
+                  title="Reload due puzzles"
+                >
+                  <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
+                  Refresh
+                </button>
+              </>
+            )}
+          </div>
         }
       />
 
-      {puzzlesQuery.isError ? (
+      {mode === "endgames" ? (
+        <EndgameDrillPanel username={cleanUser} />
+      ) : puzzlesQuery.isError ? (
         <div
           role="alert"
           className="rounded-xl border border-[#c33c3c]/40 bg-[#c33c3c]/10 p-6 text-center text-sm text-[#f0a3a3]"

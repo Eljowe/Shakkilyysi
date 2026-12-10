@@ -5,13 +5,15 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Download,
 } from "lucide-react";
 import { api } from "../api/client";
-import type { GameFilters } from "../api/types";
+import type { GameDetailOut, GameFilters } from "../api/types";
 import FilterBar from "../components/FilterBar";
 import { CardSkeleton, LoadingSpinner } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
+import { buildStudyExportPgn, triggerPgnDownload } from "../local/pgnExport";
 
 const PRIORITY_STYLES: Record<"high" | "medium" | "low", string> = {
   high: "bg-[#c33c3c]/15 text-[#f0a3a3] border-[#c33c3c]/40",
@@ -31,6 +33,37 @@ export default function StudyPlanPage() {
   });
 
   const plan = planQuery.data;
+  const [exportingStudy, setExportingStudy] = useState(false);
+
+  async function handleExportStudyPgn() {
+    if (!plan) return;
+    setExportingStudy(true);
+    try {
+      const leakEco = plan.weaknesses.find((w) => w.eco)?.eco ?? undefined;
+      const list = await api.getGames(
+        cleanUser,
+        { ...filters, eco: leakEco, result: "loss" },
+        1,
+        8,
+        "newest"
+      );
+      const details: GameDetailOut[] = [];
+      for (const item of list.items) {
+        try {
+          details.push(await api.getGameDetail(item.id));
+        } catch {
+          // skip failed detail
+        }
+      }
+      const pgn = buildStudyExportPgn(cleanUser, plan, details);
+      triggerPgnDownload(
+        `${cleanUser.replace(/[^a-z0-9_-]/gi, "_")}-study-plan.pgn`,
+        pgn
+      );
+    } finally {
+      setExportingStudy(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 pb-24 sm:px-6 sm:pb-6">
@@ -40,6 +73,19 @@ export default function StudyPlanPage() {
           plan
             ? `Study plan based on ${plan.total_games.toLocaleString()} games (${plan.games_analyzed_count} Stockfish-reviewed)`
             : "Strengths, weaknesses & personalized study plan"
+        }
+        rightSlot={
+          plan && plan.total_games > 0 ? (
+            <button
+              type="button"
+              disabled={exportingStudy}
+              onClick={() => void handleExportStudyPgn()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#34312b] bg-[#1e1d1a] px-3 py-2 text-xs font-medium text-[#e5e2db] transition-colors hover:border-[#7fa650] disabled:opacity-50"
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+              {exportingStudy ? "Exporting..." : "Export PGN study"}
+            </button>
+          ) : undefined
         }
       />
 
@@ -165,6 +211,8 @@ export default function StudyPlanPage() {
                         if (filters.time_class) baseParams.set("time_class", filters.time_class);
                         if (filters.date_from) baseParams.set("date_from", filters.date_from);
                         const exploreQs = baseParams.toString();
+                        const drillParams = new URLSearchParams(baseParams);
+                        drillParams.set("mode", "drill");
                         const lossParams = new URLSearchParams(baseParams);
                         lossParams.set("result", "loss");
                         return (
@@ -174,6 +222,12 @@ export default function StudyPlanPage() {
                               className="rounded-md border border-[#34312b] bg-[#1e1d1a] px-2.5 py-1 text-[11px] font-medium text-[#e5e2db] hover:border-[#7fa650]"
                             >
                               Explore {item.eco}
+                            </Link>
+                            <Link
+                              to={`/player/${encodeURIComponent(cleanUser)}/explorer?${drillParams.toString()}`}
+                              className="rounded-md border border-[#7fa650]/40 bg-[#7fa650]/10 px-2.5 py-1 text-[11px] font-medium text-[#b4db84] hover:bg-[#7fa650]/20"
+                            >
+                              Drill {item.eco}
                             </Link>
                             <Link
                               to={`/player/${encodeURIComponent(cleanUser)}?${lossParams.toString()}`}

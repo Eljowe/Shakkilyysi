@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { localAnalytics } from "../analyticsEngine";
-import { localDb, type LocalGameRecord } from "../db";
+import { localDb, parseCombinedUsers, type LocalGameRecord } from "../db";
+import { buildAnnotatedPgn } from "../pgnExport";
 import { extractPgnClocks, normalizeTermination } from "../pgnParser";
 
 function makeGame(
@@ -159,5 +160,89 @@ describe("Standalone local engine (parity with FastAPI backend)", () => {
     const b20Rec = plan.recommendations.find((r) => r.action_route.includes("eco=B20"));
     expect(b20Rec).toBeDefined();
     expect(b20Rec?.action_route).toContain("time_class=rapid");
+  });
+
+  it("merges Chess.com + Lichess accounts seamlessly under combined: profiles", async () => {
+    expect(parseCombinedUsers("combined:joel+lichess:joel")).toEqual(["joel", "lichess:joel"]);
+    const now = new Date().toISOString();
+    await localDb.putPlayer({
+      username: "joel",
+      avatar_url: null,
+      title: null,
+      ratings: null,
+      last_synced_at: now,
+    });
+    await localDb.putPlayer({
+      username: "lichess:joel",
+      avatar_url: null,
+      title: null,
+      ratings: null,
+      last_synced_at: now,
+    });
+    await localDb.insertGamesDeduped([
+      makeGame({
+        username: "joel",
+        chesscom_url: "https://chess.com/game/c1",
+        end_time: now,
+        result: "win",
+      }),
+      makeGame({
+        username: "lichess:joel",
+        chesscom_url: "https://lichess.org/l1",
+        end_time: now,
+        result: "loss",
+      }),
+    ]);
+
+    const overview = await localAnalytics.getOverview("combined:joel+lichess:joel");
+    expect(overview.total_games).toBe(2);
+    expect(overview.wins).toBe(1);
+    expect(overview.losses).toBe(1);
+    expect(overview.win_rate).toBe(50);
+  });
+
+  it("produces annotated PGN with NAGs and eval comments", () => {
+    const pgn = buildAnnotatedPgn({
+      id: 42,
+      chesscom_url: "https://chess.com/game/42",
+      end_time: "2026-01-15T12:00:00.000Z",
+      time_class: "rapid",
+      time_control: "600",
+      rated: true,
+      player_color: "white",
+      result: "loss",
+      termination: "resignation",
+      player_rating: 1500,
+      opponent_username: "rival",
+      opponent_rating: 1510,
+      eco: "C50",
+      opening_name: "Italian Game",
+      ply_count: 2,
+      chesscom_accuracy: null,
+      opening_win_rate: null,
+      pgn: "1. e4 e5 *",
+      positions: [],
+      analysis: {
+        game_id: 42,
+        depth: 12,
+        engine_version: "Stockfish WASM",
+        acpl: 45,
+        accuracy: 78.5,
+        opening_acpl: 45,
+        middlegame_acpl: null,
+        endgame_acpl: null,
+        blunders: 1,
+        mistakes: 0,
+        inaccuracies: 0,
+        evals: [
+          { ply: 0, cp: 20, mate: null, best_move_uci: "e2e4", win_prob: 0.52, classification: null },
+          { ply: 1, cp: 15, mate: null, best_move_uci: "e7e5", win_prob: 0.51, classification: "best" },
+          { ply: 2, cp: -320, mate: null, best_move_uci: "g1f3", win_prob: 0.22, classification: "blunder" },
+        ],
+      },
+    });
+    expect(pgn).toContain('[ECO "C50"]');
+    expect(pgn).toContain("??");
+    expect(pgn).toContain("[%eval -3.20]");
   });
 });

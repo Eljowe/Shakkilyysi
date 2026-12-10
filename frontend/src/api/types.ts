@@ -301,3 +301,31 @@ export interface StudyPlanOut {
   weaknesses: InsightItemOut[];
   recommendations: StudyRecommendationOut[];
 }
+
+export interface RepertoireDrillOut {
+  id: string;
+  fen: string;
+  player_color: "white" | "black";
+  ply: number;
+  eco: string | null;
+  opening_name: string | null;
+  weak_move_san: string;
+  weak_move_uci: string;
+  weak_win_rate: number;
+  weak_games: number;
+  best_move_san: string;
+  best_move_uci: string;
+  source: "your_games" | "lichess_theory";
+}
+
+export interface EndgameDrillOut {
+  id: string;
+  game_id: number;
+  fen: string;
+  player_color: "white" | "black";
+  ply: number;
+  endgame_type: string;
+  result: string;
+  opponent_username: string;
+  opening_name: string | null;
+}

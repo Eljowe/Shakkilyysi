@@ -32,8 +32,26 @@ export default function PlayerNavHeader({
   rightSlot,
 }: PlayerNavHeaderProps) {
   const { pathname } = useLocation();
-  const isLichess = username.toLowerCase().startsWith("lichess:");
-  const displayName = isLichess ? username.slice(8) : username;
+  const lowerUser = username.toLowerCase();
+  const isCombined = lowerUser.startsWith("combined:");
+  const isLichess = lowerUser.startsWith("lichess:");
+  const displayName = isCombined
+    ? Array.from(
+        new Set(
+          username
+            .slice("combined:".length)
+            .split("+")
+            .map((p) => (p.toLowerCase().startsWith("lichess:") ? p.slice(8) : p))
+        )
+      ).join(" + ")
+    : isLichess
+      ? username.slice(8)
+      : username;
+  const platformLabel = isCombined
+    ? "Chess.com + Lichess"
+    : isLichess
+      ? "Lichess"
+      : "Chess.com";
   const base = `/player/${encodeURIComponent(username)}`;
 
   const tabs = [
@@ -101,7 +119,7 @@ export default function PlayerNavHeader({
                 {displayName}
               </h1>
               <span className="rounded border border-[#34312b] bg-[#161512] px-1.5 py-0.5 text-[10px] font-medium text-[#9c9689]">
-                {isLichess ? "Lichess" : "Chess.com"}
+                {platformLabel}
               </span>
             </div>
             {subtitle && (

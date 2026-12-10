@@ -20,6 +20,8 @@ import type {
   PaginatedGamesOut,
   PersonalPuzzleOut,
   PlayerOut,
+  RepertoireDrillOut,
+  EndgameDrillOut,
   StudyPlanOut,
   SyncStatusOut,
   TimeManagementOut,
@@ -307,6 +309,18 @@ export const api = {
       ? username.trim().slice(8)
       : username.trim();
     return this.syncLichess(username, handle, maxGames);
+  },
+
+  getRepertoireDrills(
+    username: string,
+    filters: GameFilters = {},
+    limit = 10
+  ): Promise<RepertoireDrillOut[]> {
+    return localAnalytics.getRepertoireDrills(username, filters, limit);
+  },
+
+  getEndgameDrills(username: string, limit = 12): Promise<EndgameDrillOut[]> {
+    return localAnalytics.getEndgameDrills(username, limit);
   },
 
   recordPuzzleAttempt(puzzleId: number, solved: boolean): Promise<PersonalPuzzleOut> {

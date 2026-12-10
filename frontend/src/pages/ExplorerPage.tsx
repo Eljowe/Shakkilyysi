@@ -19,6 +19,7 @@ import { daysAgoIso, detectDateRangePreset } from "../components/FilterBar";
 import { LoadingSpinner } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
+import RepertoireDrillPanel from "../components/RepertoireDrillPanel";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -57,6 +58,9 @@ export default function ExplorerPage() {
   const fenKey = toFenKey(currentFen);
 
   const [theorySource, setTheorySource] = useState<"lichess" | "masters">("lichess");
+  const [mode, setMode] = useState<"explore" | "drill">(
+    () => (searchParams.get("mode") === "drill" ? "drill" : "explore")
+  );
 
   const treeQuery = useQuery({
     queryKey: ["opening-tree", cleanUser, fenKey, filters],
@@ -197,6 +201,31 @@ export default function ExplorerPage() {
       {/* Filter & Perspective Bar */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#2e2c27] bg-[#1e1d1a] p-3">
         <div className="inline-flex rounded-lg bg-[#161512] p-0.5 ring-1 ring-[#2e2c27]">
+          <button
+            type="button"
+            onClick={() => setMode("explore")}
+            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              mode === "explore"
+                ? "bg-[#7fa650]/20 text-[#b4db84]"
+                : "text-[#9c9689] hover:text-[#edebe6]"
+            }`}
+          >
+            Explore tree
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("drill")}
+            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              mode === "drill"
+                ? "bg-[#7fa650]/20 text-[#b4db84]"
+                : "text-[#9c9689] hover:text-[#edebe6]"
+            }`}
+          >
+            Drill leaks
+          </button>
+        </div>
+
+        <div className="inline-flex rounded-lg bg-[#161512] p-0.5 ring-1 ring-[#2e2c27]">
           {(["white", "black", ""] as const).map((c) => (
             <button
               key={c || "all"}
@@ -295,6 +324,9 @@ export default function ExplorerPage() {
         </div>
       </div>
 
+      {mode === "drill" ? (
+        <RepertoireDrillPanel username={cleanUser} filters={filters} />
+      ) : (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Board */}
         <div className="lg:col-span-6">
@@ -567,6 +599,7 @@ export default function ExplorerPage() {
           )}
         </div>
       </div>
+      )}
 
       <MobileNavBar username={cleanUser} />
     </div>

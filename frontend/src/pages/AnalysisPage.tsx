@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Copy,
   Cpu,
+  Download,
   ExternalLink,
   FileText,
   FlipVertical2,
@@ -26,6 +27,7 @@ import { BoardPageSkeleton } from "../components/LoadingStates";
 import MobileNavBar from "../components/MobileNavBar";
 import PlayerNavHeader from "../components/PlayerNavHeader";
 import { useStockfish } from "../engine/useStockfish";
+import { buildAnnotatedPgn, triggerPgnDownload } from "../local/pgnExport";
 
 interface TimelineStep {
   ply: number;
@@ -707,6 +709,22 @@ export default function AnalysisPage() {
                   )}
                   {copiedWhat === "pgn" ? "Copied" : "PGN"}
                 </button>
+                {game && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerPgnDownload(
+                        `game-${game.id}-annotated.pgn`,
+                        buildAnnotatedPgn(game)
+                      )
+                    }
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#34312b] px-2.5 py-1.5 text-xs text-[#d8d4cb] hover:bg-[#262420] hover:text-[#f3f1ec]"
+                    title="Download annotated PGN with engine evaluations"
+                  >
+                    <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                    Export
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setOrientation((o) => (o === "white" ? "black" : "white"))}
