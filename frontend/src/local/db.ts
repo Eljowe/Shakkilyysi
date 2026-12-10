@@ -59,6 +59,20 @@ const DB_NAME = "chess_analyzer_standalone_v1";
 const DB_VERSION = 1;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+const gamesCache = new Map<string, Promise<LocalGameRecord[]>>();
+let analysesCache: Promise<LocalAnalysisRecord[]> | null = null;
+
+function invalidateGamesCache(username?: string) {
+  if (username) {
+    gamesCache.delete(username.toLowerCase());
+  } else {
+    gamesCache.clear();
+  }
+}
+
+function invalidateAnalysesCache() {
+  analysesCache = null;
+}
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
@@ -134,11 +148,19 @@ export const localDb = {
   },
 
   async getGamesByUser(username: string): Promise<LocalGameRecord[]> {
-    const db = await openDb();
-    const tx = db.transaction("games", "readonly");
-    return reqToPromise(
-      tx.objectStore("games").index("username").getAll(username.toLowerCase())
-    );
+    const key = username.toLowerCase();
+    const cached = gamesCache.get(key);
+    if (cached) return cached;
+    const promise = (async () => {
+      const db = await openDb();
+      const tx = db.transaction("games", "readonly");
+      return reqToPromise(tx.objectStore("games").index("username").getAll(key));
+    })();
+    gamesCache.set(key, promise);
+    promise.catch(() => {
+      if (gamesCache.get(key) === promise) gamesCache.delete(key);
+    });
+    return promise;
   },
 
   async getGameById(id: number): Promise<LocalGameRecord | undefined> {
@@ -155,7 +177,11 @@ export const localDb = {
       const tx = db.transaction("games", "readwrite");
       const store = tx.objectStore("games");
       const idx = store.index("player_url");
+      const seen = new Set<string>();
       for (const g of games) {
+        const dedupKey = `${g.username}\0${g.chesscom_url}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
         const lookup = idx.getKey([g.username, g.chesscom_url]);
         lookup.onsuccess = () => {
           if (lookup.result === undefined) {
@@ -167,6 +193,9 @@ export const localDb = {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("Failed to insert games"));
     });
+    if (inserted > 0) {
+      for (const g of games) invalidateGamesCache(g.username);
+    }
     return inserted;
   },
 
@@ -177,15 +206,24 @@ export const localDb = {
   },
 
   async getAllAnalyses(): Promise<LocalAnalysisRecord[]> {
-    const db = await openDb();
-    const tx = db.transaction("analyses", "readonly");
-    return reqToPromise(tx.objectStore("analyses").getAll());
+    if (analysesCache) return analysesCache;
+    const promise = (async () => {
+      const db = await openDb();
+      const tx = db.transaction("analyses", "readonly");
+      return reqToPromise(tx.objectStore("analyses").getAll());
+    })();
+    analysesCache = promise;
+    promise.catch(() => {
+      if (analysesCache === promise) analysesCache = null;
+    });
+    return promise;
   },
 
   async putAnalysis(analysis: LocalAnalysisRecord): Promise<void> {
     const db = await openDb();
     const tx = db.transaction("analyses", "readwrite");
     await reqToPromise(tx.objectStore("analyses").put(analysis));
+    invalidateAnalysesCache();
   },
 
   async getPuzzlesByUser(username: string): Promise<LocalPuzzleRecord[]> {
@@ -217,7 +255,11 @@ export const localDb = {
       const tx = db.transaction("puzzles", "readwrite");
       const store = tx.objectStore("puzzles");
       const idx = store.index("game_ply");
+      const seen = new Set<string>();
       for (const p of puzzles) {
+        const dedupKey = `${p.game_id}:${p.ply}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
         const lookup = idx.getKey([p.game_id, p.ply]);
         lookup.onsuccess = () => {
           if (lookup.result === undefined) {
@@ -302,6 +344,8 @@ export const localDb = {
       tx.onerror = () => reject(tx.error ?? new Error("Failed to import backup"));
     });
 
+    invalidateGamesCache();
+    invalidateAnalysesCache();
     return { players: players.length, games: games.length, puzzles: puzzles.length };
   },
 
@@ -320,5 +364,7 @@ export const localDb = {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("Failed to clear local data"));
     });
+    invalidateGamesCache();
+    invalidateAnalysesCache();
   },
 };

@@ -7,8 +7,8 @@ const config: CapacitorConfig = {
   appName: "Chess Analyzer",
   webDir: "dist",
   server: {
-    androidScheme: "http",
-    cleartext: true,
+    androidScheme: liveUrl ? "http" : "https",
+    cleartext: Boolean(liveUrl),
     ...(liveUrl ? { url: liveUrl } : {}),
   },
   plugins: {

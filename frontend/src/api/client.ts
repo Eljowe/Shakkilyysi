@@ -2,6 +2,7 @@ import { getApiBase, isStandaloneMode } from "./serverConfig";
 import { localAnalytics } from "../local/analyticsEngine";
 import {
   localImportPgn,
+  localLoadOlderLichessGames,
   localSyncLichess,
   localSyncManager,
 } from "../local/syncService";
@@ -295,6 +296,17 @@ export const api = {
     return fetchJson(
       `/puzzles/${encodeURIComponent(username)}${toQuery({ due_only: dueOnly })}`
     );
+  },
+
+  loadOlderLichessGames(
+    username: string,
+    maxGames = 300
+  ): Promise<{ imported: number; skipped: number }> {
+    if (isStandaloneMode()) return localLoadOlderLichessGames(username, maxGames);
+    const handle = username.trim().toLowerCase().startsWith("lichess:")
+      ? username.trim().slice(8)
+      : username.trim();
+    return this.syncLichess(username, handle, maxGames);
   },
 
   recordPuzzleAttempt(puzzleId: number, solved: boolean): Promise<PersonalPuzzleOut> {

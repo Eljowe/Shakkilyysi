@@ -369,7 +369,8 @@ export async function localSyncLichess(
   username: string,
   lichessUsername: string,
   maxGames = 100,
-  sinceMs?: number
+  sinceMs?: number,
+  untilMs?: number
 ): Promise<{ imported: number; skipped: number }> {
   const key = username.trim().toLowerCase();
   const liUser = lichessUsername.trim().toLowerCase();
@@ -384,7 +385,11 @@ export async function localSyncLichess(
     });
   }
 
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(liUser)}?max=${maxGames}&pgnInJson=true&clocks=true&opening=true&perfType=bullet,blitz,rapid,classical${typeof sinceMs === "number" && Number.isFinite(sinceMs) ? `&since=${sinceMs}` : ""}`;
+  const sinceQs =
+    typeof sinceMs === "number" && Number.isFinite(sinceMs) ? `&since=${sinceMs}` : "";
+  const untilQs =
+    typeof untilMs === "number" && Number.isFinite(untilMs) ? `&until=${untilMs}` : "";
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(liUser)}?max=${maxGames}&pgnInJson=true&clocks=true&opening=true&perfType=bullet,blitz,rapid,classical${sinceQs}${untilQs}`;
   const res = await fetch(url, { headers: { Accept: "application/x-ndjson" } });
   if (!res.ok) {
     throw new Error(`Lichess API returned HTTP ${res.status}`);
@@ -458,4 +463,22 @@ export async function localSyncLichess(
 
   const imported = await localDb.insertGamesDeduped(records);
   return { imported, skipped: records.length - imported };
+}
+
+export async function localLoadOlderLichessGames(
+  username: string,
+  maxGames = 300
+): Promise<{ imported: number; skipped: number }> {
+  const key = username.trim().toLowerCase();
+  const handle = key.startsWith("lichess:") ? key.slice("lichess:".length) : key;
+  const existing = await localDb.getGamesByUser(key);
+  let oldestMs: number | undefined;
+  for (const g of existing) {
+    const ts = Date.parse(g.end_time);
+    if (Number.isFinite(ts) && (oldestMs === undefined || ts < oldestMs)) {
+      oldestMs = ts;
+    }
+  }
+  const untilMs = oldestMs !== undefined ? Math.max(0, oldestMs - 1) : undefined;
+  return localSyncLichess(key, handle, maxGames, undefined, untilMs);
 }

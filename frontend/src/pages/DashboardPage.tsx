@@ -113,6 +113,8 @@ export default function DashboardPage() {
   );
   const [syncStatus, setSyncStatus] = useState<SyncStatusOut | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [loadingOlderLichess, setLoadingOlderLichess] = useState(false);
+  const isLichessProfile = cleanUser.startsWith("lichess:");
 
   // Sync filters & sort when navigating via URL query params while already mounted
   useEffect(() => {
@@ -260,6 +262,24 @@ export default function DashboardPage() {
         }
         rightSlot={
           <>
+            {isLichessProfile && (playerQuery.data?.total_games ?? 0) > 0 && (
+              <button
+                type="button"
+                disabled={loadingOlderLichess}
+                onClick={async () => {
+                  setLoadingOlderLichess(true);
+                  try {
+                    await api.loadOlderLichessGames(cleanUser, 300);
+                    invalidatePlayerQueries();
+                  } finally {
+                    setLoadingOlderLichess(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#34312b] bg-[#1e1d1a] px-3 py-2 text-xs font-medium text-[#e5e2db] transition-colors hover:border-[#7fa650] disabled:opacity-50"
+              >
+                {loadingOlderLichess ? "Loading older..." : "Load older"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setImportOpen((v) => !v)}
