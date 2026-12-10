@@ -11,6 +11,13 @@ const config: CapacitorConfig = {
     cleartext: true,
     ...(liveUrl ? { url: liveUrl } : {}),
   },
+  plugins: {
+    SystemBars: {
+      style: "DARK",
+      insetsHandling: "css",
+      initialViewportFitValueHint: "cover",
+    },
+  },
   ios: {
     contentInset: "automatic",
   },

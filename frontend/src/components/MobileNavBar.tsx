@@ -55,7 +55,7 @@ export default function MobileNavBar({ username }: MobileNavBarProps) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#2b2925] bg-[#161512]/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden"
+      className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#2b2925] bg-[#161512]/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))] backdrop-blur sm:hidden"
     >
       <div className="grid grid-cols-5 gap-1">
         {items.map(({ to, label, icon: Icon, active, preload }) => (

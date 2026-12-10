@@ -26,7 +26,7 @@ function RouteFallback() {
 
 export default function App() {
   return (
-    <div className="min-h-dvh bg-[#161512] pt-[env(safe-area-inset-top)] text-[#edebe6]">
+    <div className="min-h-dvh bg-[#161512] text-[#edebe6]">
       <OfflineBanner />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
