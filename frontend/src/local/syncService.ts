@@ -107,6 +107,11 @@ class LocalSyncManager {
   }
 
   private async runSync(key: string, status: SyncStatusOut): Promise<void> {
+    if (key.startsWith("lichess:")) {
+      await this.runLichessSync(key, key.slice("lichess:".length), status);
+      return;
+    }
+
     const now = new Date();
     const nowYear = now.getUTCFullYear();
     const nowMonth = now.getUTCMonth() + 1;
@@ -193,6 +198,81 @@ class LocalSyncManager {
     } catch (err) {
       status.status = "error";
       status.error = err instanceof Error ? err.message : "Sync failed";
+      status.current_month = null;
+      this.emit(status);
+    } finally {
+      this.running.delete(key);
+    }
+  }
+
+  private async runLichessSync(
+    key: string,
+    handle: string,
+    status: SyncStatusOut
+  ): Promise<void> {
+    try {
+      const res = await fetch(
+        `https://lichess.org/api/user/${encodeURIComponent(handle)}`,
+        { headers: { Accept: "application/json" } }
+      );
+      if (res.status === 404) {
+        throw new Error(
+          "Player not found on Lichess. Double-check the username spelling."
+        );
+      }
+      if (!res.ok) {
+        throw new Error(`Lichess API returned HTTP ${res.status}`);
+      }
+
+      const profile = (await res.json()) as {
+        title?: string | null;
+        perfs?: Record<string, { rating?: number } | undefined>;
+      };
+
+      const ratings: Record<string, unknown> = {};
+      for (const tc of ["bullet", "blitz", "rapid", "classical"] as const) {
+        const rating = profile.perfs?.[tc]?.rating;
+        if (typeof rating === "number") {
+          ratings[tc] = { last: { rating } };
+        }
+      }
+
+      await localDb.putPlayer({
+        username: key,
+        avatar_url: null,
+        title: typeof profile.title === "string" ? profile.title : null,
+        ratings,
+        last_synced_at: new Date().toISOString(),
+      });
+
+      const games = await localDb.getGamesByUser(key);
+      let latestMs = -Infinity;
+      for (const game of games) {
+        const ts = Date.parse(game.end_time);
+        if (Number.isFinite(ts) && ts > latestMs) latestMs = ts;
+      }
+      const sinceMs = Number.isFinite(latestMs) ? latestMs + 1 : undefined;
+
+      status.status = "running";
+      status.total_months = 1;
+      status.synced_months = 0;
+      status.current_month = "Lichess games";
+      status.error = null;
+      this.emit(status);
+
+      const { imported } = await localSyncLichess(key, handle, 300, sinceMs);
+
+      status.status = "completed";
+      status.total_months = 1;
+      status.synced_months = 1;
+      status.new_games = imported;
+      status.current_month = null;
+      status.error = null;
+      this.emit(status);
+    } catch (err) {
+      status.status = "error";
+      status.error =
+        err instanceof Error ? err.message : "Lichess sync failed";
       status.current_month = null;
       this.emit(status);
     } finally {
@@ -288,7 +368,8 @@ export async function localImportPgn(
 export async function localSyncLichess(
   username: string,
   lichessUsername: string,
-  maxGames = 100
+  maxGames = 100,
+  sinceMs?: number
 ): Promise<{ imported: number; skipped: number }> {
   const key = username.trim().toLowerCase();
   const liUser = lichessUsername.trim().toLowerCase();
@@ -303,7 +384,7 @@ export async function localSyncLichess(
     });
   }
 
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(liUser)}?max=${maxGames}&pgnInJson=true&clocks=true&opening=true&perfType=bullet,blitz,rapid,classical`;
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(liUser)}?max=${maxGames}&pgnInJson=true&clocks=true&opening=true&perfType=bullet,blitz,rapid,classical${typeof sinceMs === "number" && Number.isFinite(sinceMs) ? `&since=${sinceMs}` : ""}`;
   const res = await fetch(url, { headers: { Accept: "application/x-ndjson" } });
   if (!res.ok) {
     throw new Error(`Lichess API returned HTTP ${res.status}`);

@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Upload } from "lucide-react";
+import { ArrowRight, RefreshCw, Upload } from "lucide-react";
 import { api } from "../api/client";
-import type { GameFilters, GameSortBy, SyncStatusOut } from "../api/types";
+import type {
+  GameFilters,
+  GameSortBy,
+  StudyRecommendationOut,
+  SyncStatusOut,
+} from "../api/types";
 import PlayerNavHeader from "../components/PlayerNavHeader";
 import SyncProgressBar from "../components/SyncProgressBar";
 import FilterBar, { daysAgoIso } from "../components/FilterBar";
@@ -17,6 +22,64 @@ import TerminationChart from "../components/TerminationChart";
 import OpeningsTable from "../components/OpeningsTable";
 import GamesTable from "../components/GamesTable";
 import MobileNavBar from "../components/MobileNavBar";
+
+const RECOMMENDATION_PRIORITY_STYLES: Record<
+  StudyRecommendationOut["priority"],
+  string
+> = {
+  high: "bg-[#c33c3c]/15 text-[#f0a3a3] border-[#c33c3c]/40",
+  medium: "bg-[#b58863]/15 text-[#e6c29f] border-[#b58863]/40",
+  low: "bg-[#2b2925] text-[#c7c2b8] border-[#3a3731]",
+};
+
+function RecommendedNextStepBanner({
+  username,
+  rec,
+}: {
+  username: string;
+  rec: StudyRecommendationOut;
+}) {
+  return (
+    <section
+      role="region"
+      aria-label="Recommended next step"
+      className="rounded-xl border border-[#7fa650]/40 bg-gradient-to-r from-[#7fa650]/10 to-[#1e1d1a] p-4"
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xs font-semibold text-[#9cc668]">
+              Recommended next step
+            </h2>
+            <span
+              className={`rounded border px-2 py-0.5 text-[10px] font-semibold capitalize ${RECOMMENDATION_PRIORITY_STYLES[rec.priority]}`}
+            >
+              {rec.priority} priority
+            </span>
+          </div>
+          <p className="line-clamp-2 text-sm font-semibold leading-snug text-[#f3f1ec]">{rec.title}</p>
+          <p className="line-clamp-1 text-xs text-[#9c9689]">{rec.rationale}</p>
+        </div>
+
+        <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+          <Link
+            to={rec.action_route}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#7fa650] px-3.5 py-2 text-xs font-semibold text-[#161512] transition-colors hover:bg-[#91ba5e]"
+          >
+            <span>{rec.action_label}</span>
+            <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+          </Link>
+          <Link
+            to={`/player/${encodeURIComponent(username)}/study-plan`}
+            className="text-[11px] font-medium text-[#9c9689] transition-colors hover:text-[#9cc668]"
+          >
+            View full study plan
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export default function DashboardPage() {
   const { username = "" } = useParams();
@@ -148,6 +211,13 @@ export default function DashboardPage() {
     enabled: Boolean(cleanUser) && playerQuery.isSuccess,
   });
 
+  const studyPlanQuery = useQuery({
+    queryKey: ["study-plan-banner", cleanUser, filters],
+    queryFn: () => api.getStudyPlan(cleanUser, { ...filters, result: undefined }),
+    enabled: Boolean(cleanUser && overviewQuery.data && overviewQuery.data.total_games > 0),
+  });
+  const rec = studyPlanQuery.data?.recommendations[0];
+
   const openingsQuery = useQuery({
     queryKey: ["openings", cleanUser, filters],
     queryFn: () => api.getOpenings(cleanUser, filters),
@@ -240,7 +310,9 @@ export default function DashboardPage() {
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#7fa650] px-5 py-2.5 text-sm font-semibold text-[#161512] hover:bg-[#91ba5e]"
           >
             <RefreshCw aria-hidden="true" className="h-4 w-4" />
-            Download games from Chess.com
+            {cleanUser.startsWith("lichess:")
+              ? "Download games from Lichess"
+              : "Download games from Chess.com"}
           </button>
         </div>
       ) : (
@@ -262,6 +334,8 @@ export default function DashboardPage() {
               </button>
             </div>
           )}
+
+          {rec && <RecommendedNextStepBanner username={cleanUser} rec={rec} />}
 
           {overviewQuery.isLoading ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

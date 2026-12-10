@@ -60,8 +60,24 @@ export const api = {
     return fetchJson(`/players/${encodeURIComponent(username)}`);
   },
 
-  startSync(username: string): Promise<SyncStatusOut> {
+  async startSync(username: string): Promise<SyncStatusOut> {
     if (isStandaloneMode()) return localSyncManager.startSync(username);
+    if (username.trim().toLowerCase().startsWith("lichess:")) {
+      const { imported } = await api.syncLichess(
+        username,
+        username.trim().slice(8),
+        200
+      );
+      return {
+        username: username.trim().toLowerCase(),
+        status: "completed",
+        total_months: 1,
+        synced_months: 1,
+        new_games: imported,
+        current_month: null,
+        error: null,
+      };
+    }
     return fetchJson(`/players/${encodeURIComponent(username)}/sync`, {
       method: "POST",
     });

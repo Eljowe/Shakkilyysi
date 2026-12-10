@@ -231,4 +231,94 @@ export const localDb = {
     });
     return inserted;
   },
+
+  async exportBackup(): Promise<string> {
+    const db = await openDb();
+    const tx = db.transaction(
+      ["players", "sync_archives", "games", "analyses", "puzzles"],
+      "readonly"
+    );
+    const [players, syncArchives, games, analyses, puzzles] = await Promise.all([
+      reqToPromise<LocalPlayerRecord[]>(tx.objectStore("players").getAll()),
+      reqToPromise<LocalArchiveRecord[]>(tx.objectStore("sync_archives").getAll()),
+      reqToPromise<LocalGameRecord[]>(tx.objectStore("games").getAll()),
+      reqToPromise<LocalAnalysisRecord[]>(tx.objectStore("analyses").getAll()),
+      reqToPromise<LocalPuzzleRecord[]>(tx.objectStore("puzzles").getAll()),
+    ]);
+    return JSON.stringify({
+      version: 1,
+      exported_at: new Date().toISOString(),
+      players,
+      sync_archives: syncArchives,
+      games,
+      analyses,
+      puzzles,
+    });
+  },
+
+  async importBackup(rawJson: string): Promise<{ players: number; games: number; puzzles: number }> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      throw new Error("Invalid backup file: could not parse JSON");
+    }
+    if (typeof parsed !== "object" || parsed === null) {
+      throw new Error("Invalid backup file: expected a JSON object");
+    }
+    const backup = parsed as Record<string, unknown>;
+    if (backup.version !== 1) {
+      throw new Error(`Invalid backup file: unsupported version ${String(backup.version)}`);
+    }
+    const sectionNames = ["players", "sync_archives", "games", "analyses", "puzzles"] as const;
+    for (const name of sectionNames) {
+      if (!Array.isArray(backup[name])) {
+        throw new Error(`Invalid backup file: missing or invalid ${name} section`);
+      }
+    }
+    const players = backup.players as LocalPlayerRecord[];
+    const syncArchives = backup.sync_archives as LocalArchiveRecord[];
+    const games = backup.games as LocalGameRecord[];
+    const analyses = backup.analyses as LocalAnalysisRecord[];
+    const puzzles = backup.puzzles as LocalPuzzleRecord[];
+
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(
+        ["players", "sync_archives", "games", "analyses", "puzzles"],
+        "readwrite"
+      );
+      const playersStore = tx.objectStore("players");
+      for (const player of players) playersStore.put(player);
+      const archivesStore = tx.objectStore("sync_archives");
+      for (const archive of syncArchives) archivesStore.put(archive);
+      const gamesStore = tx.objectStore("games");
+      for (const game of games) gamesStore.put(game);
+      const analysesStore = tx.objectStore("analyses");
+      for (const analysis of analyses) analysesStore.put(analysis);
+      const puzzlesStore = tx.objectStore("puzzles");
+      for (const puzzle of puzzles) puzzlesStore.put(puzzle);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to import backup"));
+    });
+
+    return { players: players.length, games: games.length, puzzles: puzzles.length };
+  },
+
+  async clearAllData(): Promise<void> {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(
+        ["players", "sync_archives", "games", "analyses", "puzzles"],
+        "readwrite"
+      );
+      tx.objectStore("players").clear();
+      tx.objectStore("sync_archives").clear();
+      tx.objectStore("games").clear();
+      tx.objectStore("analyses").clear();
+      tx.objectStore("puzzles").clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to clear local data"));
+    });
+  },
 };

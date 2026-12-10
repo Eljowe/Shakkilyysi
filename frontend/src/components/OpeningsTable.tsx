@@ -219,8 +219,8 @@ export default function OpeningsTable({
                       : "border-[#2b2925] bg-[#161512] hover:border-[#3d3a33]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
                       <span
                         className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold capitalize ${
                           row.player_color === "white"
@@ -238,8 +238,8 @@ export default function OpeningsTable({
                       <span className="min-w-0 flex-1 truncate font-medium text-[#edebe6]">
                         {row.opening_name ?? "Unknown opening"}
                       </span>
-                    </div>
-                    <div className="shrink-0 text-right">
+                    </span>
+                    <span className="block shrink-0 text-right">
                       <span
                         className={`font-semibold ${
                           row.win_rate >= 55
@@ -252,16 +252,16 @@ export default function OpeningsTable({
                         {row.win_rate.toFixed(1)}%
                       </span>
                       <span className="ml-1 text-[11px] text-[#9c9689]">{row.games}g</span>
-                    </div>
-                  </div>
+                    </span>
+                  </span>
 
-                  <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#2b2925]">
-                    <div className="bg-[#7fa650]" style={{ width: `${row.win_rate}%` }} />
-                    <div className="bg-[#78756e]" style={{ width: `${row.draw_rate}%` }} />
-                    <div className="bg-[#c33c3c]" style={{ width: `${row.loss_rate}%` }} />
-                  </div>
+                  <span className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#2b2925]">
+                    <span className="block bg-[#7fa650]" style={{ width: `${row.win_rate}%` }} />
+                    <span className="block bg-[#78756e]" style={{ width: `${row.draw_rate}%` }} />
+                    <span className="block bg-[#c33c3c]" style={{ width: `${row.loss_rate}%` }} />
+                  </span>
 
-                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="mt-2 flex items-center justify-between gap-2 text-[11px]">
                     <span className="whitespace-nowrap text-[#c7c2b8]">
                       <span className="text-[#9cc668]">{row.win_rate.toFixed(1)}%</span>
                       {" / "}
@@ -278,7 +278,7 @@ export default function OpeningsTable({
                         Opp {Math.round(row.avg_opponent_rating)}
                       </span>
                     </span>
-                  </div>
+                  </span>
                 </button>
               </li>
             );

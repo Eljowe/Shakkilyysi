@@ -32,6 +32,8 @@ export default function PlayerNavHeader({
   rightSlot,
 }: PlayerNavHeaderProps) {
   const { pathname } = useLocation();
+  const isLichess = username.toLowerCase().startsWith("lichess:");
+  const displayName = isLichess ? username.slice(8) : username;
   const base = `/player/${encodeURIComponent(username)}`;
 
   const tabs = [
@@ -77,7 +79,7 @@ export default function PlayerNavHeader({
           {avatarUrl ? (
             <img
               src={avatarUrl}
-              alt={`${username} avatar`}
+              alt={`${displayName} avatar`}
               className="h-10 w-10 rounded-full border border-[#3a3731] object-cover"
             />
           ) : (
@@ -85,7 +87,7 @@ export default function PlayerNavHeader({
               aria-hidden="true"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-[#3a3731] bg-[#24221e] font-display text-lg font-semibold text-[#edebe6]"
             >
-              {(username[0] ?? "?").toUpperCase()}
+              {(displayName[0] ?? "?").toUpperCase()}
             </div>
           )}
           <div>
@@ -96,8 +98,11 @@ export default function PlayerNavHeader({
                 </span>
               )}
               <h1 className="font-display text-2xl font-semibold text-[#f3f1ec]">
-                {username}
+                {displayName}
               </h1>
+              <span className="rounded border border-[#34312b] bg-[#161512] px-1.5 py-0.5 text-[10px] font-medium text-[#9c9689]">
+                {isLichess ? "Lichess" : "Chess.com"}
+              </span>
             </div>
             {subtitle && (
               <p className="text-xs tabular-nums text-[#9c9689]">{subtitle}</p>

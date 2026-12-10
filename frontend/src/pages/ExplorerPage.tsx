@@ -5,6 +5,7 @@ import { Chess } from "chess.js";
 import {
   AlertTriangle,
   FlipVertical2,
+  Lightbulb,
   Microscope,
   RotateCcw,
   TrendingUp,
@@ -47,6 +48,7 @@ export default function ExplorerPage() {
     color: initialColor === "white" || initialColor === "black" ? initialColor : "white",
     eco: searchParams.get("eco") || undefined,
     time_class: searchParams.get("time_class") || undefined,
+    date_from: searchParams.get("date_from") || undefined,
   }));
 
   const currentFen = steps.length > 0 ? steps[steps.length - 1].fen : START_FEN;
@@ -79,6 +81,7 @@ export default function ExplorerPage() {
     const urlColor = searchParams.get("color");
     const urlEco = searchParams.get("eco") || undefined;
     const urlTc = searchParams.get("time_class") || undefined;
+    const urlDateFrom = searchParams.get("date_from") || undefined;
     if (urlColor === "white" || urlColor === "black") {
       setOrientation(urlColor);
     }
@@ -90,6 +93,7 @@ export default function ExplorerPage() {
           : prev.color,
       eco: urlEco,
       time_class: urlTc ?? prev.time_class,
+      date_from: urlDateFrom ?? prev.date_from,
     }));
     setSteps([]);
   }, [searchParams]);
@@ -128,6 +132,21 @@ export default function ExplorerPage() {
       brush: i === 0 ? "green" : "blue",
     }));
   }, [treeQuery.data]);
+
+  const coachTip = useMemo(() => {
+    const myTop = treeQuery.data?.moves[0];
+    const theoryTop = theoryQuery.data?.moves[0];
+    if (
+      !myTop ||
+      !theoryTop ||
+      myTop.games < 3 ||
+      myTop.win_rate > 42 ||
+      theoryTop.uci === myTop.move_uci
+    ) {
+      return null;
+    }
+    return { myTop, theoryTop };
+  }, [treeQuery.data, theoryQuery.data]);
 
   function playMove(from: string, to: string, promotion?: string) {
     try {
@@ -313,6 +332,39 @@ export default function ExplorerPage() {
               </div>
             )}
           </div>
+
+          {coachTip && (
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#b58863]/40 bg-[#b58863]/10 px-3 py-2.5">
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#dfb061]">
+                  <Lightbulb aria-hidden="true" className="h-4 w-4 text-[#dfb061]" />
+                  Repertoire Coach Tip
+                </div>
+                <p className="text-xs leading-relaxed text-[#e6c29f]">
+                  Your most-played move{" "}
+                  <strong className="font-mono text-[#f0d9b5]">
+                    {coachTip.myTop.move_san}
+                  </strong>{" "}
+                  scores{" "}
+                  <span className="font-semibold tabular-nums">
+                    {coachTip.myTop.win_rate.toFixed(1)}%
+                  </span>{" "}
+                  ({coachTip.myTop.games}g). Theory prefers{" "}
+                  <strong className="font-mono text-[#f0d9b5]">
+                    {coachTip.theoryTop.san}
+                  </strong>
+                  .
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => playUci(coachTip.theoryTop.uci)}
+                className="shrink-0 rounded bg-[#7fa650]/15 px-2.5 py-1 text-[11px] font-medium text-[#b4db84] hover:bg-[#7fa650]/25"
+              >
+                Try {coachTip.theoryTop.san}
+              </button>
+            </div>
+          )}
 
           {/* Candidate Moves */}
           <section className="flex-1 rounded-xl border border-[#2e2c27] bg-[#1e1d1a] p-4">

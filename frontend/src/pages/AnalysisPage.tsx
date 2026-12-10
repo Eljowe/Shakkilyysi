@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Chess } from "chess.js";
 import {
@@ -112,6 +112,8 @@ function buildTimelineFromPgn(
 export default function AnalysisPage() {
   const { gameId, username: paramUser } = useParams();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const plyParam = searchParams.get("ply");
   const navState = location.state as { pgn?: string; username?: string } | null;
   const activeUsername = (paramUser ?? navState?.username ?? "").trim().toLowerCase();
 
@@ -138,10 +140,16 @@ export default function AnalysisPage() {
   useEffect(() => {
     if (gameQuery.data) {
       setOrientation(gameQuery.data.player_color === "black" ? "black" : "white");
-      setPly(0);
+      const targetPly = plyParam !== null ? Number(plyParam) : 0;
+      const maxPly = Math.max(0, gameQuery.data.positions.length);
+      setPly(
+        Number.isFinite(targetPly) && targetPly > 0
+          ? Math.min(Math.floor(targetPly), maxPly || Math.floor(targetPly))
+          : 0
+      );
       setVariation([]);
     }
-  }, [gameQuery.data]);
+  }, [gameQuery.data, plyParam]);
 
   const timeline = useMemo(() => {
     if (gameQuery.data) {
@@ -332,6 +340,115 @@ export default function AnalysisPage() {
     return swings.sort((a, b) => b.drop - a.drop).slice(0, 3);
   }, [game?.analysis]);
 
+  const mistakePlies = useMemo(() => {
+    const evals = game?.analysis?.evals ?? [];
+    return evals
+      .filter((ev) => ev.classification === "blunder" || ev.classification === "mistake")
+      .map((ev) => ev.ply)
+      .sort((a, b) => a - b);
+  }, [game?.analysis]);
+
+  const prevMistakePly = useMemo(() => {
+    for (let i = mistakePlies.length - 1; i >= 0; i--) {
+      if (mistakePlies[i] < ply) return mistakePlies[i];
+    }
+    return null;
+  }, [mistakePlies, ply]);
+
+  const nextMistakePly = useMemo(() => {
+    for (const p of mistakePlies) {
+      if (p > ply) return p;
+    }
+    return null;
+  }, [mistakePlies, ply]);
+
+  const coachCallout = useMemo(() => {
+    if (variation.length > 0 || ply <= 0 || !game?.analysis?.evals.length) return null;
+    const evals = game.analysis.evals;
+    const idx = evals.findIndex((e) => e.ply === ply);
+    if (idx < 0) return null;
+    const curr = evals[idx];
+    if (
+      curr.classification !== "blunder" &&
+      curr.classification !== "mistake" &&
+      curr.classification !== "inaccuracy"
+    ) {
+      return null;
+    }
+    const prev = idx > 0 ? evals[idx - 1] : null;
+    const step = timeline[Math.min(ply, timeline.length - 1)];
+    const prevStep = timeline[Math.max(0, ply - 1)];
+    const moveNum = Math.ceil(ply / 2);
+    const moveLabel = `${moveNum}${ply % 2 === 1 ? "." : "…"} ${step?.san ?? ""}`.trim();
+    const bestUci = prev?.best_move_uci || curr.best_move_uci || null;
+    let bestSan: string | null = null;
+    if (bestUci && bestUci.length >= 4 && prevStep) {
+      try {
+        const tmp = new Chess(prevStep.fen);
+        const mv = tmp.move({
+          from: bestUci.slice(0, 2),
+          to: bestUci.slice(2, 4),
+          promotion: bestUci.length >= 5 ? bestUci[4] : "q",
+        });
+        if (mv) bestSan = mv.san;
+      } catch {
+        bestSan = bestUci;
+      }
+    }
+    const fmt = (cp: number | null | undefined, mate: number | null | undefined) => {
+      if (mate !== null && mate !== undefined) return `${mate > 0 ? "+" : "-"}M${Math.abs(mate)}`;
+      if (cp !== null && cp !== undefined) return `${cp >= 0 ? "+" : ""}${(cp / 100).toFixed(1)}`;
+      return null;
+    };
+    const beforeEval = fmt(prev?.cp, prev?.mate);
+    const afterEval = fmt(curr.cp, curr.mate);
+    const wpDrop =
+      prev?.win_prob !== null &&
+      prev?.win_prob !== undefined &&
+      curr.win_prob !== null &&
+      curr.win_prob !== undefined
+        ? Math.round(Math.abs(curr.win_prob - prev.win_prob) * 100)
+        : null;
+    return {
+      classification: curr.classification,
+      moveLabel,
+      beforeEval,
+      afterEval,
+      wpDrop,
+      bestUci,
+      bestSan,
+    };
+  }, [variation.length, ply, game?.analysis, timeline]);
+
+  function previewBestMove(bestUci: string) {
+    if (ply <= 0 || bestUci.length < 4) return;
+    const baseStep = timeline[ply - 1];
+    if (!baseStep) return;
+    try {
+      const chess = new Chess(baseStep.fen);
+      const mv = chess.move({
+        from: bestUci.slice(0, 2),
+        to: bestUci.slice(2, 4),
+        promotion: bestUci.length >= 5 ? bestUci[4] : "q",
+      });
+      if (!mv) return;
+      setPly(ply - 1);
+      setVariation([
+        {
+          ply,
+          fen: chess.fen(),
+          san: mv.san,
+          from: mv.from,
+          to: mv.to,
+          clockSec: null,
+          timeSpentSec: null,
+        },
+      ]);
+    } catch {
+      // ignore invalid uci
+    }
+  }
+
   const headerRightActions = (
     <div className="flex flex-wrap items-center gap-2">
       {!game && (
@@ -354,7 +471,7 @@ export default function AnalysisPage() {
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#34312b] bg-[#1e1d1a] px-3 py-2 text-xs font-medium text-[#e5e2db] transition-colors hover:border-[#7fa650]"
         >
-          Chess.com
+          {game.chesscom_url.includes("lichess.org") ? "Lichess" : "Chess.com"}
           <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
         </a>
       )}
@@ -530,6 +647,26 @@ export default function AnalysisPage() {
                   <span className="ml-1 font-mono text-xs tabular-nums text-[#9c9689]">
                     {Math.ceil(ply / 2)}/{Math.ceil((timeline.length - 1) / 2)}
                   </span>
+                )}
+                {mistakePlies.length > 0 && (
+                  <div className="ml-2 flex items-center gap-1 border-l border-[#2b2925] pl-2">
+                    <button
+                      type="button"
+                      disabled={prevMistakePly === null}
+                      onClick={() => prevMistakePly !== null && goToPly(prevMistakePly)}
+                      className="rounded-md border border-[#34312b] px-2 py-1 text-[11px] font-medium text-[#f0a3a3] transition-colors hover:border-[#c33c3c]/60 disabled:opacity-35"
+                    >
+                      Prev mistake
+                    </button>
+                    <button
+                      type="button"
+                      disabled={nextMistakePly === null}
+                      onClick={() => nextMistakePly !== null && goToPly(nextMistakePly)}
+                      className="rounded-md border border-[#34312b] px-2 py-1 text-[11px] font-medium text-[#f0a3a3] transition-colors hover:border-[#c33c3c]/60 disabled:opacity-35"
+                    >
+                      Next mistake
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -731,6 +868,62 @@ export default function AnalysisPage() {
                   currentPly={variation.length === 0 ? ply : 0}
                   onSelectPly={goToPly}
                 />
+                {coachCallout && (
+                  <div
+                    className={`rounded-xl border p-3.5 text-xs ${
+                      coachCallout.classification === "blunder"
+                        ? "border-[#c33c3c]/40 bg-[#c33c3c]/10"
+                        : coachCallout.classification === "mistake"
+                          ? "border-[#b58863]/40 bg-[#b58863]/10"
+                          : "border-[#34312b] bg-[#1e1d1a]"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-semibold text-[#f3f1ec]">
+                          {coachCallout.moveLabel}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold capitalize ${
+                            coachCallout.classification === "blunder"
+                              ? "bg-[#c33c3c]/25 text-[#f0a3a3]"
+                              : coachCallout.classification === "mistake"
+                                ? "bg-[#b58863]/25 text-[#e6c29f]"
+                                : "bg-[#2b2925] text-[#c7c2b8]"
+                          }`}
+                        >
+                          {coachCallout.classification}
+                        </span>
+                      </div>
+                      {coachCallout.beforeEval && coachCallout.afterEval && (
+                        <span className="font-mono text-[11px] tabular-nums text-[#c7c2b8]">
+                          {coachCallout.beforeEval} → {coachCallout.afterEval}
+                          {coachCallout.wpDrop !== null && coachCallout.wpDrop >= 5
+                            ? ` (−${coachCallout.wpDrop}% win prob)`
+                            : ""}
+                        </span>
+                      )}
+                    </div>
+                    {coachCallout.bestSan && coachCallout.bestUci && (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[#d8d4cb]">
+                          Better was{" "}
+                          <strong className="font-mono text-[#b4db84]">
+                            {coachCallout.bestSan}
+                          </strong>
+                          .
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => previewBestMove(coachCallout.bestUci!)}
+                          className="rounded-md bg-[#7fa650]/20 px-2.5 py-1 text-[11px] font-semibold text-[#b4db84] transition-colors hover:bg-[#7fa650]/30"
+                        >
+                          Preview best move
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             )}
 

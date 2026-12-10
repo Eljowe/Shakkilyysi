@@ -40,6 +40,7 @@ export default function PuzzlesPage() {
   const [showHint, setShowHint] = useState(false);
   const [boardFen, setBoardFen] = useState<string>("");
   const [lastMove, setLastMove] = useState<[string, string] | null>(null);
+  const [lastWrongSan, setLastWrongSan] = useState<string | null>(null);
 
   const puzzlesQuery = useQuery({
     queryKey: ["puzzles", cleanUser],
@@ -81,6 +82,7 @@ export default function PuzzlesPage() {
       setLastMove(null);
       setAttemptState("playing");
       setShowHint(false);
+      setLastWrongSan(null);
     }
   }, [puzzle?.id, puzzle?.fen]);
 
@@ -119,6 +121,15 @@ export default function PuzzlesPage() {
       setAttemptState("solved");
       attemptMutation.mutate({ id: puzzle.id, solved: true });
     } else {
+      let attemptedSan = "";
+      try {
+        const probe = new Chess(puzzle.fen);
+        const mv = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
+        if (mv) attemptedSan = mv.san;
+      } catch {
+        // ignore
+      }
+      setLastWrongSan(attemptedSan || uci);
       setAttemptState("wrong");
       attemptMutation.mutate({ id: puzzle.id, solved: false });
     }
@@ -145,6 +156,10 @@ export default function PuzzlesPage() {
   function nextPuzzle() {
     if (puzzles.length === 0) return;
     setIndex((prev) => (prev + 1) % puzzles.length);
+  }
+
+  function formatEval(cp: number): string {
+    return `${cp / 100 >= 0 ? "+" : ""}${(cp / 100).toFixed(1)}`;
   }
 
   return (
@@ -265,25 +280,59 @@ export default function PuzzlesPage() {
               </div>
 
               {attemptState === "solved" && (
-                <div className="flex items-center gap-2 rounded-lg border border-[#7fa650]/40 bg-[#7fa650]/15 px-3 py-2 text-xs text-[#cfe5b0]">
-                  <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#9cc668]" />
-                  <span>
-                    Correct — <strong className="font-mono">{puzzle.best_move_san}</strong>!
-                  </span>
+                <div className="space-y-1 rounded-lg border border-[#7fa650]/40 bg-[#7fa650]/15 px-3 py-2 text-xs text-[#cfe5b0]">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-[#9cc668]" />
+                    <span>
+                      Correct — <strong className="font-mono">{puzzle.best_move_san}</strong>!
+                    </span>
+                  </div>
+                  <p className="pl-6 leading-relaxed">
+                    <span className="font-mono">{puzzle.best_move_san}</span> keeps{" "}
+                    <span className="font-semibold tabular-nums">
+                      {formatEval(puzzle.eval_before_cp)}
+                    </span>{" "}
+                    instead of dropping to{" "}
+                    <span className="tabular-nums">{formatEval(puzzle.eval_after_cp)}</span>.
+                  </p>
                 </div>
               )}
 
               {attemptState === "wrong" && (
-                <div className="flex items-center gap-2 rounded-lg border border-[#c33c3c]/40 bg-[#c33c3c]/10 px-3 py-2 text-xs text-[#f0a3a3]">
-                  <XCircle aria-hidden="true" className="h-4 w-4 text-[#e06c6c]" />
-                  <span>Not the best move. Try another candidate or use a hint.</span>
+                <div className="flex items-start gap-2 rounded-lg border border-[#c33c3c]/40 bg-[#c33c3c]/10 px-3 py-2 text-xs leading-relaxed text-[#f0a3a3]">
+                  <XCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#e06c6c]" />
+                  <span>
+                    <strong className="font-mono">{lastWrongSan ?? "That move"}</strong>{" "}
+                    doesn't solve the threat — look for checks, captures, or undefended
+                    pieces (your game blunder{" "}
+                    <span className="font-mono">{puzzle.played_move_san}</span> dropped eval
+                    from{" "}
+                    <span className="tabular-nums">
+                      {(puzzle.eval_before_cp / 100).toFixed(1)}
+                    </span>{" "}
+                    to{" "}
+                    <span className="tabular-nums">
+                      {(puzzle.eval_after_cp / 100).toFixed(1)}
+                    </span>
+                    ).
+                  </span>
                 </div>
               )}
 
               {attemptState === "revealed" && (
-                <div className="rounded-lg border border-[#b58863]/40 bg-[#b58863]/10 px-3 py-2 text-xs text-[#e6c29f]">
-                  Best move was{" "}
-                  <strong className="font-mono">{puzzle.best_move_san}</strong>.
+                <div className="space-y-1 rounded-lg border border-[#b58863]/40 bg-[#b58863]/10 px-3 py-2 text-xs text-[#e6c29f]">
+                  <p>
+                    Best move was{" "}
+                    <strong className="font-mono">{puzzle.best_move_san}</strong>.
+                  </p>
+                  <p className="leading-relaxed">
+                    <span className="font-mono">{puzzle.best_move_san}</span> keeps{" "}
+                    <span className="font-semibold tabular-nums">
+                      {formatEval(puzzle.eval_before_cp)}
+                    </span>{" "}
+                    instead of dropping to{" "}
+                    <span className="tabular-nums">{formatEval(puzzle.eval_after_cp)}</span>.
+                  </p>
                 </div>
               )}
 
@@ -325,11 +374,11 @@ export default function PuzzlesPage() {
                 Solved {puzzle.times_solved} / {puzzle.times_attempted} attempts
               </span>
               <Link
-                to={`/player/${encodeURIComponent(cleanUser)}/game/${puzzle.game_id}`}
+                to={`/player/${encodeURIComponent(cleanUser)}/game/${puzzle.game_id}?ply=${puzzle.ply}`}
                 className="inline-flex items-center gap-1.5 font-medium text-[#9cc668] hover:text-[#b4db84]"
               >
                 <Microscope aria-hidden="true" className="h-3.5 w-3.5" />
-                Review full game
+                Inspect move in game
               </Link>
             </div>
           </div>

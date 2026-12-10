@@ -1,12 +1,17 @@
 {
   "name": "Chess Analyzer",
   "short_name": "Chess Analyzer",
-  "description": "Chess.com game visualizer, opening explorer, and Stockfish analysis board.",
+  "description": "Chess.com & Lichess game visualizer, opening explorer, and Stockfish analysis board.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#161512",
   "theme_color": "#161512",
   "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
     {
       "src": "/icon.png",
       "sizes": "64x64",
