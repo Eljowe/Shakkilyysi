@@ -202,6 +202,22 @@
       "problemMatcher": []
     },
     {
+      "label": "Mobile: Build & Install Local Debug APK on Phone",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\android_install_local_debug.ps1"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "Mobile: Start & Run Native Android App (Wi-Fi QR)",
       "dependsOn": [
         "Backend: Start LAN Dev Server (0.0.0.0:8000)",
